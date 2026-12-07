@@ -214,6 +214,13 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       {/* table centre */}
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
+        <div
+          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 ${g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'}`}
+          role="img"
+          aria-label={g.dir === 1 ? 'Turn direction: clockwise' : 'Turn direction: counter-clockwise'}
+        >
+          <span className="direction-orbit-label">{g.dir === 1 ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE'}</span>
+        </div>
         <div className="arena-table-caption pointer-events-none absolute left-1/2 top-[16%] z-[1] -translate-x-1/2 text-center">
           <span className="block text-[10px] font-black uppercase tracking-[.42em] text-violet-100/45 sm:text-xs">UNO NO MERCY</span>
           <span className="mt-1 block text-[9px] font-bold uppercase tracking-[.28em] text-violet-200/30">Last player standing</span>
