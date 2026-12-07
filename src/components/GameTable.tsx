@@ -35,6 +35,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const lastEvent = useRef<number>(g.events.length ? g.events[g.events.length - 1].n : 0);
   const prevTurnMine = useRef(false);
   const knownCards = useRef<Set<number> | null>(null);
+  // Hand exchanges (7 / 0) replace many card IDs at once; they are not card draws.
+  // The event effect sets this before the hand effect runs for the same server update.
+  const skipNextHandAnimation = useRef(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
 
   useEffect(() => {
@@ -50,6 +53,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     const fresh = g.events.filter((e) => e.n > lastEvent.current);
     if (!fresh.length) return;
     lastEvent.current = fresh[fresh.length - 1].n;
+    if (fresh.some((e) => e.type === 'swap' || e.type === 'rotate')) {
+      skipNextHandAnimation.current = true;
+    }
     const timers: ReturnType<typeof setTimeout>[] = [];
     for (const e of fresh) {
       switch (e.type) {
@@ -91,6 +97,14 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   // animate newly-drawn cards
   useEffect(() => {
     const ids = new Set(me.hand.map((c) => c.id));
+    if (skipNextHandAnimation.current) {
+      // A 0/7 exchange can make an entire hand look "new". Update the baseline
+      // without scheduling dozens of simultaneous deal animations.
+      skipNextHandAnimation.current = false;
+      knownCards.current = ids;
+      setFresh(new Set());
+      return;
+    }
     if (knownCards.current) {
       const added = new Set([...ids].filter((id) => !knownCards.current!.has(id)));
       if (added.size && added.size <= 12) {
