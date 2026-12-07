@@ -147,7 +147,8 @@ button { touch-action: manipulation; }
   justify-content: center;
   flex: 0 1 auto;
   transform: none !important;
-  filter: drop-shadow(0 8px 14px rgba(0,0,0,.5));
+  /* Avoid a separate filtered compositing layer for every opponent seat. */
+  filter: none;
 }
 .opponent-seat .opponent-portrait {
   border: 2px solid rgba(235,220,255,.92);
