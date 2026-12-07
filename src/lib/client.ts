@@ -67,7 +67,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     throw new ApiFail(0, 'Network problem — retrying…');
   }
   const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
-  const serverHeader = res.headers.get('server-timing')?.match(/app;dur=([\\d.]+)/)?.[1];
+  const serverHeader = res.headers.get('server-timing')?.match(/app;dur=([\d.]+)/)?.[1];
   reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs: serverHeader ? Number(serverHeader) : null, status: res.status, ok: res.ok });
   let data: unknown = null;
   try {
