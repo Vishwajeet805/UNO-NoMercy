@@ -50,6 +50,8 @@ const pendingDatadogActions: Array<{ name: string; context: Record<string, unkno
 let datadogReady = false;
 
 function captureDatadogAction(name: string, context: Record<string, unknown>) {
+  if (!datadogApplicationId || !datadogClientToken) return;
+
   if (datadogReady && window.DD_RUM) {
     window.DD_RUM.addAction(name, context);
     return;
