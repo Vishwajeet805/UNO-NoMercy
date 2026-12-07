@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { Avatar, Confirm, Modal, copyText } from './ui';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
@@ -221,7 +221,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
             {flash.text}
           </div>
         )}
-        {(flash?.kind === 'swap' || flash?.kind === 'rotate') && <div className="pointer-events-none absolute inset-0 z-20 animate-flash bg-white/60" />}
 
         {/* toasts */}
         <div className="pointer-events-none absolute left-1/2 top-1 z-20 flex w-[88vw] max-w-sm -translate-x-1/2 flex-col items-center gap-1 max-sm:[&>div:not(:nth-last-child(-n+2))]:hidden sm:bottom-1 sm:left-5 sm:top-auto sm:w-auto sm:translate-x-0 sm:items-start">
@@ -341,7 +340,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   );
 }
 
-function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: boolean; vulnerable: boolean }) {
+const Opponent = memo(function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: boolean; vulnerable: boolean }) {
   const backs = Math.min(p.count, 5);
   return (
     <div className={`relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
@@ -363,7 +362,17 @@ function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: bo
       </div>
     </div>
   );
-}
+}, (prev, next) =>
+  prev.showScore === next.showScore &&
+  prev.vulnerable === next.vulnerable &&
+  prev.p.id === next.p.id &&
+  prev.p.name === next.p.name &&
+  prev.p.count === next.p.count &&
+  prev.p.eliminated === next.p.eliminated &&
+  prev.p.isCurrent === next.p.isCurrent &&
+  prev.p.unoCalled === next.p.unoCalled &&
+  prev.p.score === next.p.score
+);
 
 function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave: () => void }) {
   const g = view.game!;
