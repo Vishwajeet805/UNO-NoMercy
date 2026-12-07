@@ -4,8 +4,8 @@ import { ApiError } from './service';
 
 export const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 
-export function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: noStore });
+export function json(data: unknown, status = 200, extraHeaders?: HeadersInit) {
+  return NextResponse.json(data, { status, headers: { ...noStore, ...Object.fromEntries(new Headers(extraHeaders).entries()) } });
 }
 
 export async function handle(fn: () => Promise<Response>): Promise<Response> {
@@ -13,7 +13,7 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
   try {
     const response = await fn();
     const headers = new Headers(response.headers);
-    headers.set('Server-Timing', `app;dur=${(performance.now() - startedAt).toFixed(1)}`);
+    headers.set('Server-Timing', [headers.get('Server-Timing'), `app;dur=${(performance.now() - startedAt).toFixed(1)}`].filter(Boolean).join(', '));
     headers.set('X-Content-Type-Options', 'nosniff');
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   } catch (e) {
