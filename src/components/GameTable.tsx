@@ -39,6 +39,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   // The event effect sets this before the hand effect runs for the same server update.
   const skipNextHandAnimation = useRef(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
+  const [pendingCardId, setPendingCardId] = useState<number | null>(null);
 
   useEffect(() => {
     setMutedState(isMuted());
@@ -132,11 +133,21 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     }
     if (isWild(c) && c.kind !== 'roulette') return setPicker({ card: c, mode: 'color' });
     if (g.settings.sevenZero && c.kind === 'number' && c.value === 7 && me.hand.length > 1) return setPicker({ card: c, mode: 'target' });
-    void act({ type: 'play', cardId: c.id });
+    void submitPlay(c, {});
+  }
+  async function submitPlay(card: Card, extra: { color?: Color; target?: string }) {
+    if (actionBusy) return;
+    // Give immediate visual acknowledgement while the authoritative action is in flight.
+    setPendingCardId(card.id);
+    try {
+      await act({ type: 'play', cardId: card.id, ...extra });
+    } finally {
+      setPendingCardId(null);
+    }
   }
   const play = (card: Card, extra: { color?: Color; target?: string }) => {
     setPicker(null);
-    void act({ type: 'play', cardId: card.id, ...extra });
+    void submitPlay(card, extra);
   };
   const draw = () => {
     if (actionBusy) return;
@@ -284,7 +295,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
                   playable={can}
                   dim={myTurn && !can && !over}
                   onClick={() => onCard(c)}
-                  className={`${can ? '-translate-y-3' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''}`}
+                  className={`${can ? '-translate-y-3' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
                   style={{ marginLeft: i === 0 ? 0 : `calc(var(--w) * -${overlap})`, zIndex: i }}
                 />
               );

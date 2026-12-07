@@ -66,17 +66,19 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs: null, serverTimings: {}, status: 0, ok: false });
     throw new ApiFail(0, 'Network problem — retrying…');
   }
-  const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
   const timingHeader = res.headers.get('server-timing') ?? '';
   const serverTimings = Object.fromEntries(
     [...timingHeader.matchAll(/([a-z_]+);dur=([\d.]+)/g)].map((match) => [match[1], Number(match[2])]),
   );
   const serverDurationMs = serverTimings.app ?? null;
-  reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs, serverTimings, status: res.status, ok: res.ok });
   let data: unknown = null;
   try {
+    // Include response-body transfer and JSON decoding in the browser duration.
+    // Measuring only until response headers under-reports the time callers wait.
     data = await res.json();
   } catch {}
+  const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
+  reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs, serverTimings, status: res.status, ok: res.ok });
   if (!res.ok) throw new ApiFail(res.status, (data as { error?: string })?.error ?? `Request failed (${res.status})`);
   return data as T;
 }
