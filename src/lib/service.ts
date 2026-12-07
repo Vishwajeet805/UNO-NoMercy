@@ -210,24 +210,33 @@ async function loadView(code: string, meId: string, timings?: ServiceTimings): P
   if (!room) throw new ApiError(404, 'Room not found.');
   // These view queries are independent once the room status is known. Run them
   // together so action responses don't pay the sum of three database round trips.
-  const playersStarted = performance.now();
-  const historyStarted = performance.now();
-  const gameStarted = performance.now();
+  const timedQuery = async <T,>(name: string, query: PromiseLike<T>): Promise<T> => {
+    const started = performance.now();
+    const result = await query;
+    recordTiming(timings, name, started);
+    return result;
+  };
   const [ps, hist, gameRows] = await Promise.all([
-    db
-      .select({ p: players, s: playerStats })
-      .from(players)
-      .leftJoin(playerStats, eq(playerStats.playerId, players.id))
-      .where(and(eq(players.roomCode, code), eq(players.left, false)))
-      .orderBy(asc(players.seat)),
-    db.select().from(gameHistory).where(eq(gameHistory.roomCode, code)).orderBy(desc(gameHistory.finishedAt)).limit(8),
+    timedQuery(
+      'view_players',
+      db
+        .select({ p: players, s: playerStats })
+        .from(players)
+        .leftJoin(playerStats, eq(playerStats.playerId, players.id))
+        .where(and(eq(players.roomCode, code), eq(players.left, false)))
+        .orderBy(asc(players.seat)),
+    ),
+    timedQuery(
+      'view_history',
+      db.select().from(gameHistory).where(eq(gameHistory.roomCode, code)).orderBy(desc(gameHistory.finishedAt)).limit(8),
+    ),
     room.status === 'playing'
-      ? db.select().from(games).where(eq(games.roomCode, code)).orderBy(desc(games.startedAt)).limit(1)
+      ? timedQuery(
+          'view_game',
+          db.select().from(games).where(eq(games.roomCode, code)).orderBy(desc(games.startedAt)).limit(1),
+        )
       : Promise.resolve([]),
   ]);
-  recordTiming(timings, 'view_players', playersStarted);
-  recordTiming(timings, 'view_history', historyStarted);
-  if (room.status === 'playing') recordTiming(timings, 'view_game', gameStarted);
   const now = Date.now();
   const lobbyPlayers: LobbyPlayer[] = ps.map(({ p, s }) => ({
     id: p.id,
