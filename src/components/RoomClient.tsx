@@ -11,6 +11,13 @@ import type { PublicRoomInfo, RoomView, StateResponse } from '@/lib/api-types';
 
 export type ActFn = (action: Record<string, unknown>) => Promise<boolean>;
 
+function reportActionMetric(actionType: string, startedAt: number, ok: boolean, status: number) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('uno:game-action-metric', {
+    detail: { actionType, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, ok, status },
+  }));
+}
+
 export default function RoomClient({ code }: { code: string }) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -78,6 +85,7 @@ export default function RoomClient({ code }: { code: string }) {
   const act: ActFn = useCallback(
     async (action) => {
       if (!session || actionInFlight.current) return false;
+      const actionStartedAt = performance.now();
       actionInFlight.current = true;
       setPendingAction(String(action.type ?? 'action'));
       try {
@@ -87,12 +95,14 @@ export default function RoomClient({ code }: { code: string }) {
           revRef.current = r.view.rev;
         }
         lastFull.current = Date.now();
+        reportActionMetric(String(action.type ?? 'unknown'), actionStartedAt, true, 200);
         if (action.type === 'leave') {
           clearSession(code);
           router.push('/');
         }
         return true;
       } catch (e) {
+        reportActionMetric(String(action.type ?? 'unknown'), actionStartedAt, false, e instanceof ApiFail ? e.status : 0);
         if (e instanceof ApiFail) {
           if (e.status === 401) {
             clearSession(code);
