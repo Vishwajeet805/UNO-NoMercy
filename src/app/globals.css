@@ -193,6 +193,17 @@ button { touch-action: manipulation; }
 .game-arena .ucard.playable {
   box-shadow: 0 0 0 2px #fff, 0 0 22px 4px rgba(190,143,255,.7), 0 12px 22px rgba(0,0,0,.7);
 }
+.game-arena .ucard.pending-play {
+  transform: translateY(-1.15rem) scale(1.06);
+  filter: brightness(1.12);
+  box-shadow: 0 0 0 3px #fff, 0 0 28px 7px rgba(190,143,255,.9), 0 14px 24px rgba(0,0,0,.72);
+  animation: pending-play-pulse .55s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes pending-play-pulse {
+  from { filter: brightness(1.05); }
+  to { filter: brightness(1.28); }
+}
 .game-arena button:disabled { cursor: wait; }
 @media (max-width: 700px) {
   .game-arena { min-height: 100svh; height: 100svh; }
