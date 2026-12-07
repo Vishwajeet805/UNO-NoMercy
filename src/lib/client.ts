@@ -41,18 +41,34 @@ export class ApiFail extends Error {
   }
 }
 
+function metricPath(path: string) {
+  return path.split('?')[0].replace(/\/api\/rooms\/[^/]+/g, '/api/rooms/[room]');
+}
+
+function reportApiMetric(detail: { path: string; method: string; durationMs: number; serverDurationMs: number | null; status: number; ok: boolean }) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('uno:api-metric', { detail }));
+  if (process.env.NODE_ENV !== 'production') console.debug('[UNO API]', detail);
+}
+
 export async function api<T>(path: string, opts: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+  const startedAt = performance.now();
+  const method = opts.method ?? (opts.body ? 'POST' : 'GET');
   let res: Response;
   try {
     res = await fetch(path, {
-      method: opts.method ?? (opts.body ? 'POST' : 'GET'),
+      method,
       headers: { 'content-type': 'application/json', ...(opts.token ? { 'x-player-token': opts.token } : {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store',
     });
   } catch {
+    reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs: null, status: 0, ok: false });
     throw new ApiFail(0, 'Network problem — retrying…');
   }
+  const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
+  const serverHeader = res.headers.get('server-timing')?.match(/app;dur=([\\d.]+)/)?.[1];
+  reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs: serverHeader ? Number(serverHeader) : null, status: res.status, ok: res.ok });
   let data: unknown = null;
   try {
     data = await res.json();
