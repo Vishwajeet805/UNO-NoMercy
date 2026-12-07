@@ -9,13 +9,23 @@ export function json(data: unknown, status = 200) {
 }
 
 export async function handle(fn: () => Promise<Response>): Promise<Response> {
+  const startedAt = performance.now();
   try {
-    return await fn();
+    const response = await fn();
+    const headers = new Headers(response.headers);
+    headers.set('Server-Timing', `app;dur=${(performance.now() - startedAt).toFixed(1)}`);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   } catch (e) {
-    if (e instanceof ApiError) return json({ error: e.message }, e.status);
-    if (e instanceof ZodError) return json({ error: e.issues[0]?.message ?? 'Invalid input.' }, 400);
-    console.error('API error', e);
-    return json({ error: 'Something went wrong. Please try again.' }, 500);
+    const response = e instanceof ApiError
+      ? json({ error: e.message }, e.status)
+      : e instanceof ZodError
+        ? json({ error: e.issues[0]?.message ?? 'Invalid input.' }, 400)
+        : (console.error('API error', e), json({ error: 'Something went wrong. Please try again.' }, 500));
+    const headers = new Headers(response.headers);
+    headers.set('Server-Timing', `app;dur=${(performance.now() - startedAt).toFixed(1)}`);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 }
 
