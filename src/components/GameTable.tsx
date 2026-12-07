@@ -40,6 +40,22 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const skipNextHandAnimation = useRef(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [pendingCardId, setPendingCardId] = useState<number | null>(null);
+  const [directionFlip, setDirectionFlip] = useState(false);
+  const [flipFromDirection, setFlipFromDirection] = useState<1 | -1>(g.dir);
+  const previousDirection = useRef<1 | -1>(g.dir);
+
+  // A Reverse card completes one visible lap in the old direction before
+  // the orbit arrow settles into the new direction.
+  useEffect(() => {
+    if (previousDirection.current === g.dir) return;
+    const oldDirection = previousDirection.current;
+    previousDirection.current = g.dir;
+    setFlipFromDirection(oldDirection);
+    setDirectionFlip(true);
+    const timer = setTimeout(() => setDirectionFlip(false), 1050);
+    return () => clearTimeout(timer);
+  }, [g.dir]);
+
 
   useEffect(() => {
     setMutedState(isMuted());
@@ -215,11 +231,11 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
         <div
-          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 ${g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'}`}
+          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 ${directionFlip ? 'is-reversing' : g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'} ${directionFlip ? (flipFromDirection === 1 ? 'flip-clockwise' : 'flip-counterclockwise') : ''}`}
           role="img"
-          aria-label={g.dir === 1 ? 'Turn direction: clockwise' : 'Turn direction: counter-clockwise'}
+          aria-label={`Turn direction indicator, currently ${g.dir === 1 ? 'clockwise' : 'counter-clockwise'}`}
         >
-          <span className="direction-orbit-label">{g.dir === 1 ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE'}</span>
+          <span className="direction-orbit-arrow" aria-hidden="true" />
         </div>
         <div className="arena-table-caption pointer-events-none absolute left-1/2 top-[16%] z-[1] -translate-x-1/2 text-center">
           <span className="block text-[10px] font-black uppercase tracking-[.42em] text-violet-100/45 sm:text-xs">UNO NO MERCY</span>
