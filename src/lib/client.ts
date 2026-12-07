@@ -45,7 +45,7 @@ function metricPath(path: string) {
   return path.split('?')[0].replace(/\/api\/rooms\/[^/]+/g, '/api/rooms/[room]');
 }
 
-function reportApiMetric(detail: { path: string; method: string; durationMs: number; serverDurationMs: number | null; status: number; ok: boolean }) {
+function reportApiMetric(detail: { path: string; method: string; durationMs: number; serverDurationMs: number | null; serverTimings: Record<string, number>; status: number; ok: boolean }) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('uno:api-metric', { detail }));
   if (process.env.NODE_ENV !== 'production') console.debug('[UNO API]', detail);
@@ -63,7 +63,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
       cache: 'no-store',
     });
   } catch {
-    reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs: null, status: 0, ok: false });
+    reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs: null, serverTimings: {}, status: 0, ok: false });
     throw new ApiFail(0, 'Network problem — retrying…');
   }
   const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
