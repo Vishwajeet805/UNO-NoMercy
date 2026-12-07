@@ -100,7 +100,7 @@ if (datadogApplicationId && datadogClientToken) {
   document.head.appendChild(script);
 }
 
-if (projectToken && apiHost) {
+if ((projectToken && apiHost) || (datadogApplicationId && datadogClientToken)) {
   window.addEventListener('uno:api-metric', (event: Event) => {
     const detail = (event as CustomEvent<{
       path: string;
@@ -116,7 +116,7 @@ if (projectToken && apiHost) {
     // fast poll creates high-volume analytics without useful per-action insight.
     if (detail.method === 'GET' && detail.path.endsWith('/state') && detail.durationMs < 250) return;
 
-    const route = detail.path.replace(/\\/api\\/rooms\\/[^/]+/, '/api/rooms/:code');
+    const route = detail.path.replace(/\/api\/rooms\/[^/]+/, '/api/rooms/:code');
     const context = {
       route,
       method: detail.method,
