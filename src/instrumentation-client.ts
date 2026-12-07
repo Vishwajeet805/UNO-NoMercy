@@ -23,19 +23,21 @@ if (projectToken && apiHost) {
       method: string;
       durationMs: number;
       serverDurationMs: number | null;
+      serverTimings: Record<string, number>;
       status: number;
       ok: boolean;
     }>).detail;
 
     // The game polls this endpoint once per second per player. Recording every
     // poll creates high-volume analytics without useful per-action insight.
-    if (detail.method === 'GET' && detail.path.endsWith('/state')) return;
+    if (detail.method === 'GET' && detail.path.endsWith('/state') && detail.durationMs < 250) return;
 
     posthog.capture('uno_api_request', {
       route: detail.path,
       method: detail.method,
       duration_ms: detail.durationMs,
       server_duration_ms: detail.serverDurationMs,
+      server_timing: detail.serverTimings,
       status_code: detail.status,
       success: detail.ok,
     });
