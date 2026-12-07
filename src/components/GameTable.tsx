@@ -44,16 +44,14 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [flipFromDirection, setFlipFromDirection] = useState<1 | -1>(g.dir);
   const previousDirection = useRef<1 | -1>(g.dir);
 
-  // A Reverse card completes one visible lap in the old direction before
-  // the orbit arrow settles into the new direction.
+  // Reverse animation finishes a full lap in the previous direction before
+  // the continuously rotating arrow adopts the server's new direction.
   useEffect(() => {
     if (previousDirection.current === g.dir) return;
     const oldDirection = previousDirection.current;
     previousDirection.current = g.dir;
     setFlipFromDirection(oldDirection);
     setDirectionFlip(true);
-    const timer = setTimeout(() => setDirectionFlip(false), 1050);
-    return () => clearTimeout(timer);
   }, [g.dir]);
 
 
@@ -190,7 +188,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   };
 
   const topColor = COLOR_HEX[g.color];
-  const dirIcon = g.dir === 1 ? '↻' : '↺';
   // Keep the top-middle of the oval clear: opponents sit around its outer perimeter.
   const seatPositions = opponents.length === 1
     ? ['seat-top-right']
@@ -231,11 +228,49 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
         <div
-          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 ${directionFlip ? 'is-reversing' : g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'} ${directionFlip ? (flipFromDirection === 1 ? 'flip-clockwise' : 'flip-counterclockwise') : ''}`}
+          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2`}
           role="img"
           aria-label={`Turn direction indicator, currently ${g.dir === 1 ? 'clockwise' : 'counter-clockwise'}`}
         >
-          <span className="direction-orbit-arrow" aria-hidden="true" />
+          <svg
+            className={`direction-orbit-spinner ${directionFlip ? 'is-reversing' : g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'} ${directionFlip ? (flipFromDirection === 1 ? 'flip-clockwise' : 'flip-counterclockwise') : ''}`}
+            viewBox="0 0 800 460"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            onAnimationEnd={(event) => {
+              if (event.target === event.currentTarget && directionFlip && event.animationName === 'orbit-reverse-lap') {
+                setDirectionFlip(false);
+              }
+            }}
+          >
+            <defs>
+              <linearGradient id="orbitStroke" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#f4eaff" stopOpacity=".28" />
+                <stop offset="34%" stopColor="#c58aff" stopOpacity=".95" />
+                <stop offset="68%" stopColor="#8d42e8" stopOpacity=".72" />
+                <stop offset="100%" stopColor="#f1ddff" stopOpacity=".9" />
+              </linearGradient>
+              <linearGradient id="orbitArrow" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="55%" stopColor="#d7adff" />
+                <stop offset="100%" stopColor="#9146e8" />
+              </linearGradient>
+              <filter id="orbitGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="5" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+            <ellipse cx="400" cy="230" rx="355" ry="184" className="orbit-track-shadow" />
+            <ellipse cx="400" cy="230" rx="355" ry="184" className="orbit-track" />
+            <path d="M 400 46 C 596 46 755 118 755 230 C 755 342 596 414 400 414 C 204 414 45 342 45 230 C 45 118 204 46 400 46" className="orbit-arrow-path" markerEnd="url(#orbitHead)" />
+            <defs>
+              <marker id="orbitHead" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L7,3.5 L0,7 L1.8,3.5 Z" fill="url(#orbitArrow)" />
+              </marker>
+            </defs>
+            <path d="M 400 46 C 596 46 755 118 755 230 C 755 342 596 414 400 414 C 204 414 45 342 45 230 C 45 118 204 46 400 46" className="orbit-highlight" />
+            <circle cx="400" cy="46" r="3.5" className="orbit-spark" />
+          </svg>
         </div>
         <div className="arena-table-caption pointer-events-none absolute left-1/2 top-[16%] z-[1] -translate-x-1/2 text-center">
           <span className="block text-[10px] font-black uppercase tracking-[.42em] text-violet-100/45 sm:text-xs">UNO NO MERCY</span>
@@ -263,7 +298,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
             <div className="absolute -bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-0.5 text-xs font-bold uppercase tracking-wide">
               <span className="inline-block h-3 w-3 rounded-full border border-white" style={{ background: topColor }} />
               {g.color}
-              <span className={`direction-symbol text-base leading-none text-white/80 ${g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'}`} title={g.dir === 1 ? 'Clockwise' : 'Counter-clockwise'}>{dirIcon}</span>
             </div>
           </div>
         </div>
