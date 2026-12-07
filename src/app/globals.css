@@ -358,3 +358,74 @@ button { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .hand-card { transition: none; }
 }
+
+
+/* ---------- animated turn-direction orbit ---------- */
+.direction-orbit {
+  width: min(84vw, 800px);
+  height: min(53vh, 430px);
+  border: 1px solid rgba(198, 151, 255, .24);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) perspective(900px) rotateX(58deg) rotateZ(-8deg);
+  opacity: .9;
+  filter: drop-shadow(0 0 10px rgba(166, 91, 255, .22));
+}
+.direction-orbit::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 245deg,
+    rgba(166, 91, 255, .08) 270deg,
+    rgba(190, 143, 255, .55) 292deg,
+    rgba(244, 231, 255, .98) 307deg,
+    rgba(166, 91, 255, .85) 320deg,
+    transparent 342deg 360deg
+  );
+  -webkit-mask: radial-gradient(ellipse, transparent calc(100% - 4px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(ellipse, transparent calc(100% - 4px), #000 calc(100% - 1.5px));
+  animation: direction-orbit-spin 8s linear infinite;
+}
+.direction-orbit.is-counterclockwise::before {
+  animation-direction: reverse;
+}
+.direction-orbit::after {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  border: 1px dashed rgba(210, 177, 255, .13);
+  border-radius: inherit;
+}
+.direction-orbit-label {
+  position: absolute;
+  left: 50%;
+  bottom: -1.1rem;
+  transform: translateX(-50%) rotateZ(8deg);
+  color: rgba(226, 205, 255, .42);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .32em;
+  white-space: nowrap;
+}
+@keyframes direction-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+.felt.arena-table {
+  box-shadow: 0 0 0 8px rgba(4,3,10,.65), 0 0 0 11px rgba(164,104,230,.16), inset 0 0 55px rgba(0,0,0,.55), 0 0 80px var(--arena-glow), 0 0 0 1px rgba(226,205,255,.12);
+}
+@media (max-width: 700px) {
+  .direction-orbit {
+    width: 96vw;
+    height: min(39vh, 285px);
+    transform: translate(-50%, -50%) perspective(700px) rotateX(58deg) rotateZ(-8deg);
+  }
+  .direction-orbit-label { font-size: 6px; bottom: -.8rem; }
+}
+@media (max-height: 680px) and (min-width: 701px) {
+  .direction-orbit { height: 39vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .direction-orbit::before { animation: none; }
+}
