@@ -31,6 +31,11 @@ const ROOM_TTL_HOURS = 24;
 const lastAfkCheckAt = new Map<string, number>();
 const AFK_CHECK_INTERVAL_MS = 5_000;
 
+export type ServiceTimings = string[];
+function recordTiming(timings: ServiceTimings | undefined, name: string, startedAt: number) {
+  timings?.push(`${name};dur=${(performance.now() - startedAt).toFixed(1)}`);
+}
+
 async function maybeAfkTick(code: string) {
   const now = Date.now();
   const last = lastAfkCheckAt.get(code) ?? 0;
@@ -197,16 +202,20 @@ async function authenticate(code: string, token: string | null) {
   return p;
 }
 
-async function loadView(code: string, meId: string): Promise<RoomView> {
+async function loadView(code: string, meId: string, timings?: ServiceTimings): Promise<RoomView> {
   const db = getDb();
+  let queryStarted = performance.now();
   const [room] = await db.select().from(rooms).where(eq(rooms.code, code));
+  recordTiming(timings, 'view_room', queryStarted);
   if (!room) throw new ApiError(404, 'Room not found.');
+  queryStarted = performance.now();
   const ps = await db
     .select({ p: players, s: playerStats })
     .from(players)
     .leftJoin(playerStats, eq(playerStats.playerId, players.id))
     .where(and(eq(players.roomCode, code), eq(players.left, false)))
     .orderBy(asc(players.seat));
+  recordTiming(timings, 'view_players', queryStarted);
   const now = Date.now();
   const lobbyPlayers: LobbyPlayer[] = ps.map(({ p, s }) => ({
     id: p.id,
@@ -224,12 +233,14 @@ async function loadView(code: string, meId: string): Promise<RoomView> {
   let idleMs = 0;
   let currentConnected = true;
   if (room.status === 'playing') {
+    queryStarted = performance.now();
     const [g] = await db
       .select()
       .from(games)
       .where(eq(games.roomCode, code))
       .orderBy(desc(games.startedAt))
       .limit(1);
+    recordTiming(timings, 'view_game', queryStarted);
     if (g) {
       const st = g.state as GameState;
       game = viewFor(st, meId);
@@ -239,7 +250,9 @@ async function loadView(code: string, meId: string): Promise<RoomView> {
       currentConnected = !!lp?.connected;
     }
   }
+  queryStarted = performance.now();
   const hist = await db.select().from(gameHistory).where(eq(gameHistory.roomCode, code)).orderBy(desc(gameHistory.finishedAt)).limit(8);
+  recordTiming(timings, 'view_history', queryStarted);
   return {
     code,
     status: room.status as RoomView['status'],
@@ -255,22 +268,42 @@ async function loadView(code: string, meId: string): Promise<RoomView> {
   };
 }
 
-export async function getState(codeRaw: string, token: string | null, clientRev: number | null, force: boolean) {
+export async function getState(codeRaw: string, token: string | null, clientRev: number | null, force: boolean, timings?: ServiceTimings) {
+  const serviceStarted = performance.now();
   const code = normCode(codeRaw);
+  let phaseStarted = performance.now();
   const me = await authenticate(code, token);
+  recordTiming(timings, 'state_auth', phaseStarted);
   const db = getDb();
   // presence heartbeat (throttled); a returning player bumps rev so everyone sees them reconnect
   const stale = Date.now() - me.lastSeen.getTime();
   if (stale > 8_000) {
+    phaseStarted = performance.now();
     await db.update(players).set({ lastSeen: sql`now()` }).where(eq(players.id, me.id));
     if (stale > CONNECTED_MS) await db.update(rooms).set({ rev: sql`${rooms.rev} + 1` }).where(eq(rooms.code, code));
+    recordTiming(timings, 'state_heartbeat', phaseStarted);
   }
+  phaseStarted = performance.now();
   const [room] = await db.select({ rev: rooms.rev, status: rooms.status }).from(rooms).where(eq(rooms.code, code));
+  recordTiming(timings, 'state_room_rev', phaseStarted);
   if (!room) throw new ApiError(404, 'Room not found.');
-  if (room.status === 'playing') await maybeAfkTick(code).catch(() => {});
+  if (room.status === 'playing') {
+    phaseStarted = performance.now();
+    await maybeAfkTick(code).catch(() => {});
+    recordTiming(timings, 'state_afk', phaseStarted);
+  }
+  phaseStarted = performance.now();
   const [after] = await db.select({ rev: rooms.rev }).from(rooms).where(eq(rooms.code, code));
-  if (!force && clientRev !== null && clientRev === after.rev) return { unchanged: true as const, rev: after.rev };
-  return { view: await loadView(code, me.id) };
+  recordTiming(timings, 'state_rev_check', phaseStarted);
+  if (!force && clientRev !== null && clientRev === after.rev) {
+    recordTiming(timings, 'state_total', serviceStarted);
+    return { unchanged: true as const, rev: after.rev };
+  }
+  phaseStarted = performance.now();
+  const view = await loadView(code, me.id, timings);
+  recordTiming(timings, 'state_load_view', phaseStarted);
+  recordTiming(timings, 'state_total', serviceStarted);
+  return { view };
 }
 
 /** If the player whose turn it is has been disconnected for a while, play for them so the table never stalls. */
@@ -330,14 +363,18 @@ async function saveGame(tx: Tx, code: string, gameId: string, state: GameState) 
   }
 }
 
-export async function act(codeRaw: string, token: string | null, actionRaw: unknown): Promise<RoomView> {
+export async function act(codeRaw: string, token: string | null, actionRaw: unknown, timings?: ServiceTimings): Promise<RoomView> {
+  const serviceStarted = performance.now();
   const code = normCode(codeRaw);
   const action = actionSchema.safeParse(actionRaw);
   if (!action.success) throw new ApiError(400, 'Invalid action.');
   const a = action.data;
+  let phaseStarted = performance.now();
   const me = await authenticate(code, token);
+  recordTiming(timings, 'action_auth', phaseStarted);
   const db = getDb();
 
+  phaseStarted = performance.now();
   await db.transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for('update');
     if (!room || room.status === 'closed') throw new ApiError(404, 'Room is closed.');
@@ -465,8 +502,13 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
     }
     await bump(tx, code);
   });
+  recordTiming(timings, 'action_transaction', phaseStarted);
 
-  return loadView(code, me.id);
+  phaseStarted = performance.now();
+  const view = await loadView(code, me.id, timings);
+  recordTiming(timings, 'action_load_view', phaseStarted);
+  recordTiming(timings, 'action_total', serviceStarted);
+  return view;
 }
 
 function toApiError(e: unknown): Error {
