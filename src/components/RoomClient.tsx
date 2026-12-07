@@ -19,6 +19,8 @@ export default function RoomClient({ code }: { code: string }) {
   const [notice, setNotice] = useState('');
   const [offline, setOffline] = useState(false);
   const revRef = useRef<number | null>(null);
+  const actionInFlight = useRef(false);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const lastFull = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -41,7 +43,7 @@ export default function RoomClient({ code }: { code: string }) {
         const q = `rev=${revRef.current ?? ''}${force ? '&force=1' : ''}`;
         const r = await api<StateResponse>(`/api/rooms/${code}/state?${q}`, { token: session.token });
         if (!stop) {
-          if ('view' in r && r.view) {
+          if ('view' in r && r.view && (revRef.current === null || r.view.rev >= revRef.current)) {
             setView(r.view);
             revRef.current = r.view.rev;
             lastFull.current = Date.now();
@@ -75,11 +77,15 @@ export default function RoomClient({ code }: { code: string }) {
 
   const act: ActFn = useCallback(
     async (action) => {
-      if (!session) return false;
+      if (!session || actionInFlight.current) return false;
+      actionInFlight.current = true;
+      setPendingAction(String(action.type ?? 'action'));
       try {
         const r = await api<{ view: RoomView }>(`/api/rooms/${code}/action`, { token: session.token, body: action });
-        setView(r.view);
-        revRef.current = r.view.rev;
+        if (revRef.current === null || r.view.rev >= revRef.current) {
+          setView(r.view);
+          revRef.current = r.view.rev;
+        }
         lastFull.current = Date.now();
         if (action.type === 'leave') {
           clearSession(code);
@@ -97,6 +103,9 @@ export default function RoomClient({ code }: { code: string }) {
           }
         } else notify('Something went wrong.');
         return false;
+      } finally {
+        actionInFlight.current = false;
+        setPendingAction(null);
       }
     },
     [session, code, router, notify],
@@ -145,7 +154,7 @@ export default function RoomClient({ code }: { code: string }) {
   return (
     <>
       {view.status === 'playing' && view.game ? (
-        <GameTable view={view} act={act} notify={notify} />
+        <GameTable view={view} act={act} notify={notify} pendingAction={pendingAction} />
       ) : (
         <Lobby view={view} act={act} notify={notify} />
       )}
