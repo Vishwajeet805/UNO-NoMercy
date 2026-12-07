@@ -24,7 +24,6 @@ Sentry.init({
   // Keep production tracing sampled to control event volume while retaining
   // enough transactions to diagnose intermittent slow turns.
   tracesSampleRate: process.env.NODE_ENV === 'development' ? 1 : 0.15,
-  sendDefaultPii: false,
   // Session Replay is intentionally disabled for this real-time card game.
   integrations: [],
 });
