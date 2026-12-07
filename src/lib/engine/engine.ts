@@ -573,3 +573,27 @@ export function viewFor(s: GameState, playerId: string): GameView {
 export function totalCards(s: GameState): number {
   return s.draw.length + s.discard.length + s.setAside.length + s.players.reduce((a, p) => a + p.hand.length, 0);
 }
+
+/** A player leaves (or is removed) mid-round: their cards are set aside and play continues without them. */
+export function forfeit(s: GameState, playerId: string) {
+  if (s.phase === 'over' || s.phase === 'matchOver') return;
+  const i = s.players.findIndex((p) => p.id === playerId);
+  if (i < 0 || s.players[i].eliminated) return;
+  const p = s.players[i];
+  p.eliminated = true;
+  s.setAside.push(...p.hand);
+  p.hand = [];
+  if (s.unoVuln === p.id) s.unoVuln = null;
+  log(s, 'left', `${p.name} left the game.`, { player: p.id });
+  const alive = activePlayers(s);
+  if (alive.length === 1) {
+    finishRound(s, alive[0], 'as the last player standing');
+    return;
+  }
+  if (i === s.cur) {
+    s.pending = 0;
+    s.pendingMin = 0;
+    if (s.phase === 'roulette') s.phase = 'play';
+    advance(s, 1);
+  }
+}
