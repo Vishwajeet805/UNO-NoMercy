@@ -247,7 +247,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
             <div className="absolute -bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-0.5 text-xs font-bold uppercase tracking-wide">
               <span className="inline-block h-3 w-3 rounded-full border border-white" style={{ background: topColor }} />
               {g.color}
-              <span className="text-base leading-none text-white/80" title={g.dir === 1 ? 'Clockwise' : 'Counter-clockwise'}>{dirIcon}</span>
+              <span className={`direction-symbol text-base leading-none text-white/80 ${g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'}`} title={g.dir === 1 ? 'Clockwise' : 'Counter-clockwise'}>{dirIcon}</span>
             </div>
           </div>
         </div>
