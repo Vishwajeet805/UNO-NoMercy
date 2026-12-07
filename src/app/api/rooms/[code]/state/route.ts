@@ -9,6 +9,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
     const url = new URL(req.url);
     const revParam = url.searchParams.get('rev');
     const rev = revParam !== null && /^\d+$/.test(revParam) ? Number(revParam) : null;
-    return json(await getState(code, tokenFrom(req), rev, url.searchParams.get('force') === '1'));
+    const timings: string[] = [];
+    const result = await getState(code, tokenFrom(req), rev, url.searchParams.get('force') === '1', timings);
+    return json(result, 200, { 'Server-Timing': timings.join(', ') });
   });
 }
