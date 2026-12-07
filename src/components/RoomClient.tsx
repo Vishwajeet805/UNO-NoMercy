@@ -46,16 +46,20 @@ export default function RoomClient({ code }: { code: string }) {
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       try {
-        const force = Date.now() - lastFull.current > 5000;
-        const q = `rev=${revRef.current ?? ''}${force ? '&force=1' : ''}`;
-        const r = await api<StateResponse>(`/api/rooms/${code}/state?${q}`, { token: session.token });
-        if (!stop) {
-          if ('view' in r && r.view && (revRef.current === null || r.view.rev >= revRef.current)) {
-            setView(r.view);
-            revRef.current = r.view.rev;
-            lastFull.current = Date.now();
+        // Avoid competing with an in-flight move: its POST response contains
+        // the authoritative state and will update the UI immediately.
+        if (!actionInFlight.current) {
+          const force = Date.now() - lastFull.current > 30_000;
+          const q = `rev=${revRef.current ?? ''}${force ? '&force=1' : ''}`;
+          const r = await api<StateResponse>(`/api/rooms/${code}/state?${q}`, { token: session.token });
+          if (!stop && !actionInFlight.current) {
+            if ('view' in r && r.view && (revRef.current === null || r.view.rev > revRef.current)) {
+              setView(r.view);
+              revRef.current = r.view.rev;
+              lastFull.current = Date.now();
+            }
+            setOffline(false);
           }
-          setOffline(false);
         }
       } catch (e) {
         if (stop) return;
