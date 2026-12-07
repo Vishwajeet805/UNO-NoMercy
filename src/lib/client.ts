@@ -68,7 +68,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   }
   const timingHeader = res.headers.get('server-timing') ?? '';
   const serverTimings = Object.fromEntries(
-    [...timingHeader.matchAll(/([a-z_]+);dur=([\\d.]+)/g)].map((match) => [match[1], Number(match[2])]),
+    [...timingHeader.matchAll(/([a-z_]+);dur=([\d.]+)/g)].map((match) => [match[1], Number(match[2])]),
   );
   const serverDurationMs = serverTimings.app ?? null;
   let data: unknown = null;
