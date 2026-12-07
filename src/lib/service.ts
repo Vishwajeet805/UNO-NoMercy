@@ -25,6 +25,26 @@ export const CONNECTED_MS = 25_000;
 const AFK_MS = 35_000; // a disconnected current player is auto-played after this long
 const ROOM_TTL_HOURS = 24;
 
+// State polling happens once per second per player. AFK detection only needs
+// a lightweight check every few seconds, not on every player's every poll.
+// This per-instance guard avoids duplicate game/player reads in warm functions.
+const lastAfkCheckAt = new Map<string, number>();
+const AFK_CHECK_INTERVAL_MS = 5_000;
+
+async function maybeAfkTick(code: string) {
+  const now = Date.now();
+  const last = lastAfkCheckAt.get(code) ?? 0;
+  if (now - last < AFK_CHECK_INTERVAL_MS) return;
+  // Set before awaiting so concurrent polls in this instance do not all run it.
+  lastAfkCheckAt.set(code, now);
+  if (lastAfkCheckAt.size > 1_000) {
+    for (const [room, checkedAt] of lastAfkCheckAt) {
+      if (now - checkedAt > ROOM_TTL_HOURS * 60 * 60 * 1_000) lastAfkCheckAt.delete(room);
+    }
+  }
+  await afkTick(code);
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -247,7 +267,7 @@ export async function getState(codeRaw: string, token: string | null, clientRev:
   }
   const [room] = await db.select({ rev: rooms.rev, status: rooms.status }).from(rooms).where(eq(rooms.code, code));
   if (!room) throw new ApiError(404, 'Room not found.');
-  if (room.status === 'playing') await afkTick(code).catch(() => {});
+  if (room.status === 'playing') await maybeAfkTick(code).catch(() => {});
   const [after] = await db.select({ rev: rooms.rev }).from(rooms).where(eq(rooms.code, code));
   if (!force && clientRev !== null && clientRev === after.rev) return { unchanged: true as const, rev: after.rev };
   return { view: await loadView(code, me.id) };
