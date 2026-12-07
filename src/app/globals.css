@@ -274,6 +274,12 @@ button { touch-action: manipulation; }
   top: 3.1rem;
   transform: none !important;
 }
+.opponent-seat.seat-bottom {
+  left: 50%;
+  bottom: 0;
+  top: auto;
+  transform: translateX(-50%) !important;
+}
 .opponent-player { width: 100%; }
 .opponent-seat .opponent-portrait { flex: none; }
 .arena-table-caption { text-shadow: 0 1px 12px rgba(190,140,255,.55); }
@@ -323,6 +329,12 @@ button { touch-action: manipulation; }
   .opponent-seat.seat-right {
     right: .2rem;
     top: 4.35rem;
+  }
+  .opponent-seat.seat-bottom {
+    left: 50%;
+    bottom: 0;
+    top: auto;
+    transform: translateX(-50%) !important;
   }
   .opponent-seat .opponent-player { width: 100%; }
   .opponent-seat .ucard.sz-xs { --w: 1.25rem; }
