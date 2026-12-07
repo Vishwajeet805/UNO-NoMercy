@@ -5,7 +5,9 @@ import { ApiError } from './service';
 export const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 
 export function json(data: unknown, status = 200, extraHeaders?: HeadersInit) {
-  return NextResponse.json(data, { status, headers: { ...noStore, ...Object.fromEntries(new Headers(extraHeaders).entries()) } });
+  const headers = new Headers(noStore);
+  new Headers(extraHeaders).forEach((value, key) => headers.set(key, value));
+  return NextResponse.json(data, { status, headers });
 }
 
 export async function handle(fn: () => Promise<Response>): Promise<Response> {
@@ -23,7 +25,7 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
         ? json({ error: e.issues[0]?.message ?? 'Invalid input.' }, 400)
         : (console.error('API error', e), json({ error: 'Something went wrong. Please try again.' }, 500));
     const headers = new Headers(response.headers);
-    headers.set('Server-Timing', `app;dur=${(performance.now() - startedAt).toFixed(1)}`);
+    headers.set('Server-Timing', [headers.get('Server-Timing'), `app;dur=${(performance.now() - startedAt).toFixed(1)}`].filter(Boolean).join(', '));
     headers.set('X-Content-Type-Options', 'nosniff');
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
