@@ -40,25 +40,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const skipNextHandAnimation = useRef(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [pendingCardId, setPendingCardId] = useState<number | null>(null);
-  const [directionFlip, setDirectionFlip] = useState(false);
-  const [flipFromDirection, setFlipFromDirection] = useState<1 | -1>(g.dir);
-  const previousDirection = useRef<1 | -1>(g.dir);
-
-  // On Reverse, finish one lap in the old direction before switching paths.
-  useEffect(() => {
-    if (previousDirection.current === g.dir) return;
-    const oldDirection = previousDirection.current;
-    previousDirection.current = g.dir;
-    setFlipFromDirection(oldDirection);
-    setDirectionFlip(true);
-  }, [g.dir]);
-
-  useEffect(() => {
-    if (!directionFlip) return;
-    const timer = window.setTimeout(() => setDirectionFlip(false), 1200);
-    return () => window.clearTimeout(timer);
-  }, [directionFlip]);
-
 
   useEffect(() => {
     setMutedState(isMuted());
@@ -193,7 +174,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   };
 
   const topColor = COLOR_HEX[g.color];
-  // Keep the top-middle of the oval clear: opponents sit around its outer perimeter.
+  const dirIcon = g.dir === 1 ? '↻' : '↺';
   const seatPositions = opponents.length === 1
     ? ['seat-top-right']
     : opponents.length === 2
@@ -221,9 +202,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       </header>
 
       {/* opponents arranged around the arena */}
-      <section className="opponents-ring pointer-events-none absolute inset-0 z-10" aria-label={`Opponents, ${opponents.length} seated`}>
+      <section className="opponents-ring pointer-events-none absolute inset-0 z-10" aria-label="Opponents">
         {opponents.map((p, i) => (
-          <div key={p.id} className={`opponent-seat ${seatPositions[i] ?? 'seat-top'}`} aria-label={`${p.name}, ${p.eliminated ? 'eliminated' : `${p.count} cards`}`}>
+          <div key={p.id} className={`opponent-seat ${seatPositions[i] ?? 'seat-top'}`}>
             <Opponent p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
           </div>
         ))}
@@ -232,55 +213,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       {/* table centre */}
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
-        <div
-          className="direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2"
-          role="img"
-          aria-label={`Turn direction indicator, currently ${g.dir === 1 ? 'clockwise' : 'counter-clockwise'}`}
-        >
-          <svg viewBox="0 0 800 460" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="directionTrack" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#f4eaff" stopOpacity=".18" />
-                <stop offset="42%" stopColor="#c58aff" stopOpacity=".62" />
-                <stop offset="100%" stopColor="#8d42e8" stopOpacity=".22" />
-              </linearGradient>
-              <linearGradient id="directionHead" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fff" />
-                <stop offset="55%" stopColor="#e0bdff" />
-                <stop offset="100%" stopColor="#9b54ed" />
-              </linearGradient>
-              <filter id="directionGlow" x="-100%" y="-100%" width="300%" height="300%">
-                <feGaussianBlur stdDeviation="5" result="blur" />
-                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-              </filter>
-            </defs>
-            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track-shadow" />
-            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track" />
-            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track-highlight" />
-            <g filter="url(#directionGlow)">
-              <path d="M-15 -11 L15 0 L-15 11 L-7 0 Z" fill="url(#directionHead)" stroke="#fff" strokeOpacity=".9" strokeWidth="1.5">
-                <animateMotion
-                  key={directionFlip ? `reverse-lap-${flipFromDirection}` : `continuous-${g.dir}`}
-                  path={directionFlip
-                    ? (flipFromDirection === 1
-                      ? "M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46"
-                      : "M400 46 C204 46 45 118 45 230 C45 342 204 414 400 414 C596 414 755 342 755 230 C755 118 596 46 400 46")
-                    : (g.dir === 1
-                      ? "M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46"
-                      : "M400 46 C204 46 45 118 45 230 C45 342 204 414 400 414 C596 414 755 342 755 230 C755 118 596 46 400 46")}
-                  dur={directionFlip ? "1.2s" : "24s"}
-                  repeatCount={directionFlip ? "1" : "indefinite"}
-                  rotate="auto"
-                  fill="freeze"
-                />
-              </path>
-            </g>
-          </svg>
-        </div>
-        <div className="arena-table-caption pointer-events-none absolute left-1/2 top-[16%] z-[1] -translate-x-1/2 text-center">
-          <span className="block text-[10px] font-black uppercase tracking-[.42em] text-violet-100/45 sm:text-xs">UNO NO MERCY</span>
-          <span className="mt-1 block text-[9px] font-bold uppercase tracking-[.28em] text-violet-200/30">Last player standing</span>
-        </div>
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
           <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
@@ -303,6 +235,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
             <div className="absolute -bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-0.5 text-xs font-bold uppercase tracking-wide">
               <span className="inline-block h-3 w-3 rounded-full border border-white" style={{ background: topColor }} />
               {g.color}
+              <span className="text-base leading-none text-white/80" title={g.dir === 1 ? 'Clockwise' : 'Counter-clockwise'}>{dirIcon}</span>
             </div>
           </div>
         </div>
@@ -348,8 +281,8 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
           <span>· {me.hand.length} card{me.hand.length === 1 ? '' : 's'}</span>
           {me.hand.length >= g.settings.mercyLimit - 5 && !me.eliminated && <span className="font-bold text-red-400">⚠ {g.settings.mercyLimit - me.hand.length} from knockout</span>}
         </div>
-        <div className="hand-viewport overflow-x-auto overflow-y-visible pb-2 pt-4" aria-label={`Your cards, ${hand.length} total`}>
-          <div className="hand-fan flex w-max min-w-full items-end justify-center px-4">
+        <div className="overflow-x-auto overflow-y-visible pb-1 pt-4">
+          <div className="flex w-max min-w-full justify-center px-4">
             {hand.map((c, i) => {
               const can = me.playable.includes(c.id);
               const n = hand.length;
@@ -362,8 +295,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
                   playable={can}
                   dim={myTurn && !can && !over}
                   onClick={() => onCard(c)}
-                  className={`hand-card ${can ? 'is-playable' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
-                  title={can ? 'Playable card' : 'Not playable on the current turn'}
+                  className={`${can ? '-translate-y-3' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
                   style={{ marginLeft: i === 0 ? 0 : `calc(var(--w) * -${overlap})`, zIndex: i }}
                 />
               );
@@ -436,20 +368,20 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 const Opponent = memo(function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: boolean; vulnerable: boolean }) {
   const backs = Math.min(p.count, 5);
   return (
-    <div className={`opponent-player relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
+    <div className={`relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
       <div className={`opponent-portrait relative rounded-full ${p.isCurrent ? 'is-active animate-glow ring-4 ring-yellow-300' : ''}`}>
         <Avatar id={p.id} name={p.name} size={48} />
         {p.isCurrent && <><span className="absolute -right-3 -top-2 text-lg">▶</span><span className="opponent-bam">BAM!</span></>}
         {p.eliminated && <span className="absolute inset-0 flex items-center justify-center text-2xl">💀</span>}
       </div>
-      <div className="mt-1 max-w-full truncate text-center text-[11px] font-extrabold leading-tight sm:text-sm">{p.name}</div>
+      <div className="mt-0.5 max-w-full truncate text-xs font-extrabold sm:text-sm">{p.name}</div>
       <div className="mt-1.5 flex h-[3.1rem] items-center justify-center">
         {!p.eliminated && Array.from({ length: backs }).map((_, i) => (
           <UnoCard key={i} size="xs" className="!h-[2.9rem] !w-[1.95rem] shrink-0" style={{ marginLeft: i === 0 ? 0 : '-1.3rem', transform: `rotate(${(i - (backs - 1) / 2) * 6}deg)`, zIndex: i }} />
         ))}
       </div>
       <div className="mt-0.5 flex items-center gap-1">
-        <span key={p.count} className={`min-w-[2rem] animate-popIn rounded-full border border-white/15 px-2 py-0.5 text-center text-xs font-black tabular-nums ${p.count >= 20 ? 'bg-red-600' : p.count >= 12 ? 'bg-orange-500' : 'bg-slate-950/75'}`}>{p.eliminated ? 'OUT' : p.count}</span>
+        <span key={p.count} className={`min-w-[1.8rem] animate-popIn rounded-full px-2 py-0.5 text-center text-xs font-black ${p.count >= 20 ? 'bg-red-600' : p.count >= 12 ? 'bg-orange-500' : 'bg-white/15'}`}>{p.eliminated ? 'OUT' : p.count}</span>
         {p.count === 1 && !p.eliminated && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${p.unoCalled ? 'bg-uno-yellow text-black' : vulnerable ? 'animate-pulse bg-red-600' : 'bg-uno-yellow text-black'}`}>UNO!</span>}
         {showScore && <span className="rounded-full bg-black/40 px-1.5 py-0.5 text-[10px] font-bold">{p.score}pt</span>}
       </div>
