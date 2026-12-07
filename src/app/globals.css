@@ -429,3 +429,8 @@ button { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .direction-orbit::before { animation: none; }
 }
+
+.direction-symbol { display: inline-block; animation: direction-symbol-spin 3.2s linear infinite; }
+.direction-symbol.is-counterclockwise { animation-direction: reverse; }
+@keyframes direction-symbol-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .direction-symbol { animation: none; } }
