@@ -175,15 +175,16 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   const topColor = COLOR_HEX[g.color];
   const dirIcon = g.dir === 1 ? '↻' : '↺';
+  // Keep the top-middle of the oval clear: opponents sit around its outer perimeter.
   const seatPositions = opponents.length === 1
-    ? ['seat-top']
+    ? ['seat-top-right']
     : opponents.length === 2
       ? ['seat-top-left', 'seat-top-right']
       : opponents.length === 3
-        ? ['seat-top', 'seat-left', 'seat-right']
+        ? ['seat-top-left', 'seat-top-right', 'seat-bottom']
         : opponents.length === 4
           ? ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right']
-          : ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right', 'seat-top'];
+          : ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right', 'seat-bottom'];
 
   return (
     <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
