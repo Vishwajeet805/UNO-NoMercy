@@ -376,7 +376,9 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
 
   phaseStarted = performance.now();
   await db.transaction(async (tx) => {
+    let lockStarted = performance.now();
     const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for('update');
+    recordTiming(timings, 'action_room_lock', lockStarted);
     if (!room || room.status === 'closed') throw new ApiError(404, 'Room is closed.');
     const requireHost = () => {
       if (!me.isHost) throw new ApiError(403, 'Only the host can do that.');
@@ -484,7 +486,9 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
       case 'uno':
       case 'catch': {
         if (room.status !== 'playing') throw new ApiError(409, 'No game in progress.');
+        lockStarted = performance.now();
         const [g] = await tx.select().from(games).where(and(eq(games.roomCode, code), eq(games.status, 'active'))).for('update');
+        recordTiming(timings, 'action_game_lock', lockStarted);
         if (!g) throw new ApiError(409, 'The round is over.');
         const st = g.state as GameState;
         try {
@@ -496,7 +500,9 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
         } catch (e) {
           throw toApiError(e);
         }
+        lockStarted = performance.now();
         await saveGame(tx, code, g.id, st);
+        recordTiming(timings, 'action_game_save', lockStarted);
         break;
       }
     }
