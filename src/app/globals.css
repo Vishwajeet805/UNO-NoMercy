@@ -360,57 +360,68 @@ button { touch-action: manipulation; }
 }
 
 
-/* ---------- animated turn-direction orbit ---------- */
+/* ---------- tilted circular direction arrow ---------- */
 .direction-orbit {
+  --orbit-line: rgba(210, 178, 255, .23);
   width: min(84vw, 800px);
   height: min(53vh, 430px);
-  border: 1px solid rgba(198, 151, 255, .24);
+  border: 1.5px solid var(--orbit-line);
   border-radius: 50%;
   transform: translate(-50%, -50%) perspective(900px) rotateX(58deg) rotateZ(-8deg);
-  opacity: .9;
-  filter: drop-shadow(0 0 10px rgba(166, 91, 255, .22));
+  opacity: .95;
+  filter: drop-shadow(0 0 10px rgba(166, 91, 255, .2));
+  box-shadow: inset 0 0 24px rgba(166,91,255,.035), 0 0 22px rgba(166,91,255,.08);
 }
 .direction-orbit::before {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: -1.5px;
   border-radius: inherit;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 245deg,
-    rgba(166, 91, 255, .08) 270deg,
-    rgba(190, 143, 255, .55) 292deg,
-    rgba(244, 231, 255, .98) 307deg,
-    rgba(166, 91, 255, .85) 320deg,
-    transparent 342deg 360deg
-  );
-  -webkit-mask: radial-gradient(ellipse, transparent calc(100% - 4px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(ellipse, transparent calc(100% - 4px), #000 calc(100% - 1.5px));
-  animation: direction-orbit-spin 8s linear infinite;
-}
-.direction-orbit.is-counterclockwise::before {
-  animation-direction: reverse;
+  background: conic-gradient(from -28deg,
+    transparent 0deg 8deg,
+    rgba(166,91,255,.10) 18deg,
+    rgba(190,143,255,.5) 44deg,
+    rgba(239,222,255,.92) 67deg,
+    rgba(166,91,255,.26) 91deg,
+    transparent 112deg 360deg);
+  -webkit-mask: radial-gradient(ellipse, transparent calc(100% - 3px), #000 calc(100% - 1px));
+  mask: radial-gradient(ellipse, transparent calc(100% - 3px), #000 calc(100% - 1px));
+  opacity: .65;
 }
 .direction-orbit::after {
   content: "";
   position: absolute;
   inset: 7%;
-  border: 1px dashed rgba(210, 177, 255, .13);
+  border: 1px dashed rgba(210,177,255,.11);
   border-radius: inherit;
 }
-.direction-orbit-label {
+.direction-orbit-arrow {
   position: absolute;
-  left: 50%;
-  bottom: -1.1rem;
-  transform: translateX(-50%) rotateZ(8deg);
-  color: rgba(226, 205, 255, .42);
-  font-size: 8px;
-  font-weight: 900;
-  letter-spacing: .32em;
-  white-space: nowrap;
+  left: 0;
+  top: 0;
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #fff, #d5aaff 55%, #8c42df);
+  box-shadow: 0 0 8px #fff, 0 0 20px rgba(190,143,255,.95), 0 0 34px rgba(166,91,255,.75);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 24% 50%);
+  offset-path: ellipse(49% 48% at 50% 50%);
+  offset-distance: 0%;
+  offset-rotate: auto;
+  animation: direction-arrow-lap 8s linear infinite;
 }
-@keyframes direction-orbit-spin {
-  to { transform: rotate(360deg); }
+.direction-orbit.is-counterclockwise .direction-orbit-arrow {
+  animation-direction: reverse;
+}
+.direction-orbit.is-reversing.flip-clockwise .direction-orbit-arrow {
+  animation: direction-arrow-lap 1.05s cubic-bezier(.25,.72,.25,1) 1;
+}
+.direction-orbit.is-reversing.flip-counterclockwise .direction-orbit-arrow {
+  animation: direction-arrow-lap 1.05s cubic-bezier(.25,.72,.25,1) 1 reverse;
+}
+@keyframes direction-arrow-lap {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
 }
 .felt.arena-table {
   box-shadow: 0 0 0 8px rgba(4,3,10,.65), 0 0 0 11px rgba(164,104,230,.16), inset 0 0 55px rgba(0,0,0,.55), 0 0 80px var(--arena-glow), 0 0 0 1px rgba(226,205,255,.12);
@@ -421,16 +432,11 @@ button { touch-action: manipulation; }
     height: min(39vh, 285px);
     transform: translate(-50%, -50%) perspective(700px) rotateX(58deg) rotateZ(-8deg);
   }
-  .direction-orbit-label { font-size: 6px; bottom: -.8rem; }
+  .direction-orbit-arrow { width: 13px; height: 13px; }
 }
 @media (max-height: 680px) and (min-width: 701px) {
   .direction-orbit { height: 39vh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .direction-orbit::before { animation: none; }
+  .direction-orbit-arrow { animation: none !important; }
 }
-
-.direction-symbol { display: inline-block; animation: direction-symbol-spin 3.2s linear infinite; }
-.direction-symbol.is-counterclockwise { animation-direction: reverse; }
-@keyframes direction-symbol-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .direction-symbol { animation: none; } }
