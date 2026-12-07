@@ -147,9 +147,18 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
 
   const topColor = COLOR_HEX[g.color];
   const dirIcon = g.dir === 1 ? '↻' : '↺';
+  const seatPositions = opponents.length === 1
+    ? ['seat-top']
+    : opponents.length === 2
+      ? ['seat-top-left', 'seat-top-right']
+      : opponents.length === 3
+        ? ['seat-top', 'seat-left', 'seat-right']
+        : opponents.length === 4
+          ? ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right']
+          : ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right', 'seat-top'];
 
   return (
-    <main className={`relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
+    <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
       {/* top bar */}
       <header className="z-20 flex items-center justify-between gap-2 px-3 pt-2 sm:px-5">
         <button className="rounded-full bg-black/40 px-3 py-1.5 font-mono text-sm font-bold tracking-widest text-uno-yellow" onClick={async () => notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed')} title="Copy invite link">
@@ -164,16 +173,18 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
         </div>
       </header>
 
-      {/* opponents */}
-      <section className="z-10 flex flex-wrap items-start justify-center gap-x-3 gap-y-2 px-2 pt-2 sm:gap-x-8" aria-label="Opponents">
-        {opponents.map((p) => (
-          <Opponent key={p.id} p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
+      {/* opponents arranged around the arena */}
+      <section className="opponents-ring pointer-events-none absolute inset-0 z-10" aria-label="Opponents">
+        {opponents.map((p, i) => (
+          <div key={p.id} className={`opponent-seat ${seatPositions[i] ?? 'seat-top'}`}>
+            <Opponent p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
+          </div>
         ))}
       </section>
 
       {/* table centre */}
       <section className="relative flex flex-1 items-center justify-center">
-        <div className="felt pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
+        <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
           <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} aria-label={`Draw pile, ${g.drawCount} cards`}>
@@ -236,7 +247,7 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
       </section>
 
       {/* my hand */}
-      <section className="relative z-20 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-5" aria-label="Your hand">
+      <section className="player-hand relative z-20 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-5" aria-label="Your hand">
         <div className="mb-1 flex items-center justify-center gap-2 text-xs text-white/60">
           <Avatar id={me.id} name={view.players.find((p) => p.id === me.id)?.nickname ?? '?'} size={22} />
           <span className="font-bold text-white/80">{view.players.find((p) => p.id === me.id)?.nickname}</span>
@@ -331,9 +342,9 @@ function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: bo
   const backs = Math.min(p.count, 5);
   return (
     <div className={`relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
-      <div className={`relative rounded-full ${p.isCurrent ? 'animate-glow ring-4 ring-white' : ''}`}>
-        <Avatar id={p.id} name={p.name} size={44} />
-        {p.isCurrent && <span className="absolute -right-3 -top-2 text-lg">▶</span>}
+      <div className={`opponent-portrait relative rounded-full ${p.isCurrent ? 'is-active animate-glow ring-4 ring-yellow-300' : ''}`}>
+        <Avatar id={p.id} name={p.name} size={48} />
+        {p.isCurrent && <><span className="absolute -right-3 -top-2 text-lg">▶</span><span className="opponent-bam">BAM!</span></>}
         {p.eliminated && <span className="absolute inset-0 flex items-center justify-center text-2xl">💀</span>}
       </div>
       <div className="mt-0.5 max-w-full truncate text-xs font-extrabold sm:text-sm">{p.name}</div>
