@@ -14,12 +14,13 @@ const sortHand = (h: Card[]) =>
 
 type Picker = null | { card: Card; mode: 'color' | 'target'; color?: Color };
 
-export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; notify: (m: string) => void }) {
+export function GameTable({ view, act, notify, pendingAction }: { view: RoomView; act: ActFn; notify: (m: string) => void; pendingAction: string | null }) {
   const g = view.game!;
   const me = g.me;
   const isHost = view.me.isHost;
   const over = g.phase === 'over' || g.phase === 'matchOver';
   const myTurn = g.players.find((p) => p.isCurrent)?.id === me.id;
+  const actionBusy = pendingAction !== null;
 
   const [picker, setPicker] = useState<Picker>(null);
   const [menu, setMenu] = useState(false);
@@ -109,6 +110,7 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
   const vulnerable = g.players.find((p) => p.id === g.unoVuln);
 
   function onCard(c: Card) {
+    if (actionBusy || picker) return;
     if (!me.playable.includes(c.id)) {
       sfx.error();
       notify(!myTurn ? `It's ${currentName}'s turn` : g.pending > 0 ? `Stack a +${g.pendingMin} or bigger — or draw ${g.pending}` : 'That card doesn’t match');
@@ -123,6 +125,7 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
     void act({ type: 'play', cardId: card.id, ...extra });
   };
   const draw = () => {
+    if (actionBusy) return;
     if (!me.canDraw) {
       sfx.error();
       notify(myTurn ? 'You have a playable card — play it!' : `It's ${currentName}'s turn`);
@@ -183,16 +186,16 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
       </section>
 
       {/* table centre */}
-      <section className="relative flex flex-1 items-center justify-center">
+      <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
-          <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} aria-label={`Draw pile, ${g.drawCount} cards`}>
+          <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
             <UnoCard size="pile" className="absolute left-1.5 top-1.5 opacity-60" />
             <UnoCard size="pile" className="absolute left-0.5 top-0.5 opacity-80" />
             <UnoCard size="pile" className="relative" />
             <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-white/55">{g.drawCount} left</span>
-            {me.canDraw && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-2.5 py-0.5 text-xs font-black text-black">{g.pending > 0 ? `DRAW ${g.pending}` : 'DRAW'}</span>}
+            {me.canDraw && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-2.5 py-0.5 text-xs font-black text-black">{actionBusy && pendingAction === 'draw' ? 'DRAWING…' : g.pending > 0 ? `DRAW ${g.pending}` : 'DRAW'}</span>}
           </button>
 
           {/* discard pile */}
@@ -229,7 +232,7 @@ export function GameTable({ view, act, notify }: { view: RoomView; act: ActFn; n
       </section>
 
       {/* status + actions */}
-      <section className="z-20 px-3 pb-1">
+      <section className="game-status z-20 px-3 pb-1">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2">
           <div className={`rounded-full px-4 py-1.5 text-sm font-extrabold sm:text-base ${myTurn && !over ? 'bg-white text-black animate-glow' : 'bg-black/50 text-white/80'}`} aria-live="polite">{banner}</div>
           {!me.eliminated && me.hand.length <= 2 && !over && (
