@@ -67,8 +67,12 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     throw new ApiFail(0, 'Network problem — retrying…');
   }
   const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
-  const serverHeader = res.headers.get('server-timing')?.match(/app;dur=([\d.]+)/)?.[1];
-  reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs: serverHeader ? Number(serverHeader) : null, status: res.status, ok: res.ok });
+  const timingHeader = res.headers.get('server-timing') ?? '';
+  const serverTimings = Object.fromEntries(
+    [...timingHeader.matchAll(/([a-z_]+);dur=([\\d.]+)/g)].map((match) => [match[1], Number(match[2])]),
+  );
+  const serverDurationMs = serverTimings.app ?? null;
+  reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs, serverTimings, status: res.status, ok: res.ok });
   let data: unknown = null;
   try {
     data = await res.json();
