@@ -360,96 +360,35 @@ button { touch-action: manipulation; }
 }
 
 
-/* ---------- cinematic tilted circular direction emblem ---------- */
+/* ---------- table-integrated directional orbit ---------- */
 .direction-orbit {
-  width: min(94vw, 940px);
-  height: min(66vh, 560px);
-  perspective: 1100px;
+  width: min(98vw, 1120px);
+  height: min(68vh, 620px);
   transform: translate(-50%, -50%) rotate(-7deg);
-  opacity: .94;
-  filter: drop-shadow(0 0 18px rgba(157, 83, 244, .16));
+  opacity: .82;
+  filter: drop-shadow(0 0 16px rgba(157, 83, 244, .18));
 }
-.direction-orbit-spinner {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform-origin: 50% 50%;
-  transform: rotateX(58deg);
-  animation: orbit-spin-clockwise 28s linear infinite;
-  will-change: transform;
+.direction-orbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.direction-track-shadow {
+  fill: none; stroke: rgba(0,0,0,.62); stroke-width: 28; filter: blur(8px);
 }
-.direction-orbit-spinner.is-counterclockwise {
-  animation-name: orbit-spin-counterclockwise;
+.direction-track {
+  fill: none; stroke: url(#directionTrack); stroke-width: 15; stroke-linecap: round;
 }
-.direction-orbit-spinner.is-reversing.flip-clockwise {
-  animation: orbit-reverse-lap 1.15s cubic-bezier(.18,.72,.22,1) 1 both;
-  --orbit-lap: 360deg;
-}
-.direction-orbit-spinner.is-reversing.flip-counterclockwise {
-  animation: orbit-reverse-lap 1.15s cubic-bezier(.18,.72,.22,1) 1 both;
-  --orbit-lap: -360deg;
-}
-.orbit-track-shadow {
-  fill: none;
-  stroke: rgba(0,0,0,.58);
-  stroke-width: 30;
-  filter: blur(8px);
-}
-.orbit-track {
-  fill: none;
-  stroke: rgba(210,174,255,.10);
-  stroke-width: 17;
-}
-.orbit-arrow-path {
-  fill: none;
-  stroke: url(#orbitStroke);
-  stroke-width: 13;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: url(#orbitGlow);
-  opacity: .96;
-}
-.orbit-highlight {
-  fill: none;
-  stroke: rgba(255,255,255,.42);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 1 18;
-  opacity: .75;
-}
-.orbit-spark {
-  fill: #fff;
-  filter: drop-shadow(0 0 7px #d9b5ff) drop-shadow(0 0 15px #9d55f2);
-}
-@keyframes orbit-spin-clockwise {
-  from { transform: rotateX(58deg) rotate(0deg); }
-  to { transform: rotateX(58deg) rotate(360deg); }
-}
-@keyframes orbit-spin-counterclockwise {
-  from { transform: rotateX(58deg) rotate(0deg); }
-  to { transform: rotateX(58deg) rotate(-360deg); }
-}
-@keyframes orbit-reverse-lap {
-  from { transform: rotateX(58deg) rotate(0deg); }
-  to { transform: rotateX(58deg) rotate(var(--orbit-lap)); }
+.direction-track-highlight {
+  fill: none; stroke: rgba(255,255,255,.35); stroke-width: 2;
+  stroke-dasharray: 2 20; stroke-linecap: round; opacity: .72;
 }
 .felt.arena-table {
   box-shadow: 0 0 0 8px rgba(4,3,10,.65), 0 0 0 11px rgba(164,104,230,.16), inset 0 0 55px rgba(0,0,0,.55), 0 0 80px var(--arena-glow), 0 0 0 1px rgba(226,205,255,.12);
 }
 @media (max-width: 700px) {
-  .direction-orbit {
-    width: 112vw;
-    height: min(49vh, 360px);
-    transform: translate(-50%, -50%) rotate(-7deg);
-  }
-  .direction-orbit-spinner { transform-origin: 50% 50%; }
-  .orbit-arrow-path { stroke-width: 11; }
-  .orbit-track { stroke-width: 14; }
+  .direction-orbit { width: 118vw; height: min(54vh, 390px); opacity: .72; }
+  .direction-track { stroke-width: 12; }
 }
 @media (max-height: 680px) and (min-width: 701px) {
-  .direction-orbit { height: 50vh; }
+  .direction-orbit { height: 56vh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .direction-orbit-spinner { animation: none !important; }
+  .direction-orbit animateMotion { display: none; }
 }
