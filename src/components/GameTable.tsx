@@ -44,8 +44,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [flipFromDirection, setFlipFromDirection] = useState<1 | -1>(g.dir);
   const previousDirection = useRef<1 | -1>(g.dir);
 
-  // Reverse animation finishes a full lap in the previous direction before
-  // the continuously rotating arrow adopts the server's new direction.
+  // On Reverse, finish one lap in the old direction before switching paths.
   useEffect(() => {
     if (previousDirection.current === g.dir) return;
     const oldDirection = previousDirection.current;
@@ -53,6 +52,12 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     setFlipFromDirection(oldDirection);
     setDirectionFlip(true);
   }, [g.dir]);
+
+  useEffect(() => {
+    if (!directionFlip) return;
+    const timer = window.setTimeout(() => setDirectionFlip(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [directionFlip]);
 
 
   useEffect(() => {
@@ -228,48 +233,48 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
         <div
-          className={`direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2`}
+          className="direction-orbit pointer-events-none absolute left-1/2 top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2"
           role="img"
           aria-label={`Turn direction indicator, currently ${g.dir === 1 ? 'clockwise' : 'counter-clockwise'}`}
         >
-          <svg
-            className={`direction-orbit-spinner ${directionFlip ? 'is-reversing' : g.dir === 1 ? 'is-clockwise' : 'is-counterclockwise'} ${directionFlip ? (flipFromDirection === 1 ? 'flip-clockwise' : 'flip-counterclockwise') : ''}`}
-            viewBox="0 0 800 460"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            onAnimationEnd={(event) => {
-              if (event.target === event.currentTarget && directionFlip && event.animationName === 'orbit-reverse-lap') {
-                setDirectionFlip(false);
-              }
-            }}
-          >
+          <svg viewBox="0 0 800 460" preserveAspectRatio="none" aria-hidden="true">
             <defs>
-              <linearGradient id="orbitStroke" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#f4eaff" stopOpacity=".28" />
-                <stop offset="34%" stopColor="#c58aff" stopOpacity=".95" />
-                <stop offset="68%" stopColor="#8d42e8" stopOpacity=".72" />
-                <stop offset="100%" stopColor="#f1ddff" stopOpacity=".9" />
+              <linearGradient id="directionTrack" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#f4eaff" stopOpacity=".18" />
+                <stop offset="42%" stopColor="#c58aff" stopOpacity=".62" />
+                <stop offset="100%" stopColor="#8d42e8" stopOpacity=".22" />
               </linearGradient>
-              <linearGradient id="orbitArrow" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="55%" stopColor="#d7adff" />
-                <stop offset="100%" stopColor="#9146e8" />
+              <linearGradient id="directionHead" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fff" />
+                <stop offset="55%" stopColor="#e0bdff" />
+                <stop offset="100%" stopColor="#9b54ed" />
               </linearGradient>
-              <filter id="orbitGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <filter id="directionGlow" x="-100%" y="-100%" width="300%" height="300%">
                 <feGaussianBlur stdDeviation="5" result="blur" />
                 <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
               </filter>
             </defs>
-            <ellipse cx="400" cy="230" rx="355" ry="184" className="orbit-track-shadow" />
-            <ellipse cx="400" cy="230" rx="355" ry="184" className="orbit-track" />
-            <path d="M 400 46 C 596 46 755 118 755 230 C 755 342 596 414 400 414 C 204 414 45 342 45 230 C 45 118 204 46 400 46" className="orbit-arrow-path" markerEnd="url(#orbitHead)" />
-            <defs>
-              <marker id="orbitHead" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto" markerUnits="strokeWidth">
-                <path d="M0,0 L7,3.5 L0,7 L1.8,3.5 Z" fill="url(#orbitArrow)" />
-              </marker>
-            </defs>
-            <path d="M 400 46 C 596 46 755 118 755 230 C 755 342 596 414 400 414 C 204 414 45 342 45 230 C 45 118 204 46 400 46" className="orbit-highlight" />
-            <circle cx="400" cy="46" r="3.5" className="orbit-spark" />
+            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track-shadow" />
+            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track" />
+            <path d="M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46" className="direction-track-highlight" />
+            <g filter="url(#directionGlow)">
+              <path d="M-15 -11 L15 0 L-15 11 L-7 0 Z" fill="url(#directionHead)" stroke="#fff" strokeOpacity=".9" strokeWidth="1.5">
+                <animateMotion
+                  key={directionFlip ? `reverse-lap-${flipFromDirection}` : `continuous-${g.dir}`}
+                  path={directionFlip
+                    ? (flipFromDirection === 1
+                      ? "M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46"
+                      : "M400 46 C204 46 45 118 45 230 C45 342 204 414 400 414 C596 414 755 342 755 230 C755 118 596 46 400 46")
+                    : (g.dir === 1
+                      ? "M400 46 C596 46 755 118 755 230 C755 342 596 414 400 414 C204 414 45 342 45 230 C45 118 204 46 400 46"
+                      : "M400 46 C204 46 45 118 45 230 C45 342 204 414 400 414 C596 414 755 342 755 230 C755 118 596 46 400 46")}
+                  dur={directionFlip ? "1.2s" : "24s"}
+                  repeatCount={directionFlip ? "1" : "indefinite"}
+                  rotate="auto"
+                  fill="freeze"
+                />
+              </path>
+            </g>
           </svg>
         </div>
         <div className="arena-table-caption pointer-events-none absolute left-1/2 top-[16%] z-[1] -translate-x-1/2 text-center">
