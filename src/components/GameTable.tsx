@@ -234,7 +234,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       {/* status + actions */}
       <section className="game-status z-20 px-3 pb-1">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2">
-          <div className={`rounded-full px-4 py-1.5 text-sm font-extrabold sm:text-base ${myTurn && !over ? 'bg-white text-black animate-glow' : 'bg-black/50 text-white/80'}`} aria-live="polite" aria-live="polite">{actionBusy ? (pendingAction === 'draw' ? 'Drawing card…' : pendingAction === 'play' ? 'Playing card…' : 'Processing move…') : banner}</div>
+          <div className={`rounded-full px-4 py-1.5 text-sm font-extrabold sm:text-base ${myTurn && !over ? 'bg-white text-black animate-glow' : 'bg-black/50 text-white/80'}`} aria-live="polite">{actionBusy ? (pendingAction === 'draw' ? 'Drawing card…' : pendingAction === 'play' ? 'Playing card…' : 'Processing move…') : banner}</div>
           {!me.eliminated && me.hand.length <= 2 && !over && (
             <button className={`btn !px-5 !py-2 ${me.hand.length === 1 ? 'btn-yellow animate-glow' : 'btn-ghost'}`} onClick={() => act({ type: 'uno' })}>UNO!</button>
           )}
