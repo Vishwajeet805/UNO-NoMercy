@@ -1,31 +1,9 @@
+import * as Sentry from '@sentry/nextjs';
 import posthog from 'posthog-js';
-
-type DatadogRum = {
-  init: (config: {
-    applicationId: string;
-    clientToken: string;
-    site: string;
-    service: string;
-    env: string;
-    sessionSampleRate: number;
-    sessionReplaySampleRate: number;
-    trackResources: boolean;
-    trackLongTasks: boolean;
-    trackUserInteractions: boolean;
-    defaultPrivacyLevel: 'mask-user-input';
-  }) => void;
-  onReady: (callback: () => void) => void;
-  addAction: (name: string, context?: Record<string, unknown>) => void;
-};
-
-declare global {
-  interface Window {
-    DD_RUM?: DatadogRum;
-  }
-}
 
 const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const apiHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
+const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
 if (projectToken && apiHost) {
   posthog.init(projectToken, {
@@ -36,73 +14,52 @@ if (projectToken && apiHost) {
     capture_pageleave: false,
     capture_exceptions: true,
     person_profiles: 'identified_only',
-    // Keep Session Replay off until gameplay performance is re-verified.
-    // Replay's DOM observation/masking adds work on an animation-heavy game screen.
     disable_session_recording: true,
   });
 }
 
-const datadogApplicationId = process.env.NEXT_PUBLIC_DD_APPLICATION_ID;
-const datadogClientToken = process.env.NEXT_PUBLIC_DD_CLIENT_TOKEN;
-const datadogSite = process.env.NEXT_PUBLIC_DD_SITE || 'datadoghq.com';
+Sentry.init({
+  dsn: sentryDsn,
+  environment: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.NODE_ENV,
+  // Keep production tracing sampled to control event volume while retaining
+  // enough transactions to diagnose intermittent slow turns.
+  tracesSampleRate: process.env.NODE_ENV === 'development' ? 1 : 0.15,
+  sendDefaultPii: false,
+  // Session Replay is intentionally disabled for this real-time card game.
+  integrations: [],
+});
 
-const pendingDatadogActions: Array<{ name: string; context: Record<string, unknown> }> = [];
-let datadogReady = false;
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 
-function captureDatadogAction(name: string, context: Record<string, unknown>) {
-  if (!datadogApplicationId || !datadogClientToken) return;
+function reportToSentry(
+  name: string,
+  level: 'info' | 'warning' | 'error',
+  context: Record<string, unknown>,
+) {
+  if (!sentryDsn) return;
 
-  if (datadogReady && window.DD_RUM) {
-    window.DD_RUM.addAction(name, context);
-    return;
-  }
+  Sentry.addBreadcrumb({
+    category: 'uno.performance',
+    message: name,
+    level,
+    data: context,
+  });
 
-  // Keep only a small startup queue in case an action happens before the async SDK loads.
-  if (pendingDatadogActions.length < 100) {
-    pendingDatadogActions.push({ name, context });
-  }
-}
-
-if (datadogApplicationId && datadogClientToken) {
-  const cdnSiteByDatadogSite: Record<string, string> = {
-    'datadoghq.com': 'us1',
-    'datadoghq.eu': 'eu1',
-    'us3.datadoghq.com': 'us3',
-    'us5.datadoghq.com': 'us5',
-    'ap1.datadoghq.com': 'ap1',
-    'ddog-gov.com': 'us1-fed',
-  };
-  const cdnSite = process.env.NEXT_PUBLIC_DD_CDN_SITE || cdnSiteByDatadogSite[datadogSite] || 'us1';
-  const script = document.createElement('script');
-  script.async = true;
-  script.crossOrigin = 'anonymous';
-  script.src = `https://www.datadoghq-browser-agent.com/${cdnSite}/v7/datadog-rum.js`;
-  script.onload = () => {
-    window.DD_RUM?.onReady(() => {
-      window.DD_RUM?.init({
-        applicationId: datadogApplicationId,
-        clientToken: datadogClientToken,
-        site: datadogSite,
-        service: 'uno-no-mercy-web',
-        env: process.env.NODE_ENV === 'production' ? 'production' : 'development',
-        // Keep overhead and ingestion volume controlled for an animation-heavy game.
-        sessionSampleRate: 25,
-        sessionReplaySampleRate: 0,
-        trackResources: true,
-        trackLongTasks: true,
-        trackUserInteractions: false,
-        defaultPrivacyLevel: 'mask-user-input',
-      });
-      datadogReady = true;
-      for (const action of pendingDatadogActions.splice(0)) {
-        window.DD_RUM?.addAction(action.name, action.context);
-      }
+  const duration = typeof context.duration_ms === 'number' ? context.duration_ms : 0;
+  const failed = context.success === false;
+  if (failed || duration >= 750) {
+    Sentry.withScope((scope) => {
+      scope.setLevel(failed ? 'error' : 'warning');
+      scope.setTag('uno.performance_event', name);
+      if (typeof context.route === 'string') scope.setTag('uno.route', context.route);
+      if (typeof context.action_type === 'string') scope.setTag('uno.action_type', context.action_type);
+      scope.setContext('uno_timing', context);
+      Sentry.captureMessage(failed ? `UNO ${name} failed` : `Slow UNO ${name}`);
     });
-  };
-  document.head.appendChild(script);
+  }
 }
 
-if ((projectToken && apiHost) || (datadogApplicationId && datadogClientToken)) {
+if ((projectToken && apiHost) || sentryDsn) {
   window.addEventListener('uno:api-metric', (event: Event) => {
     const detail = (event as CustomEvent<{
       path: string;
@@ -114,8 +71,7 @@ if ((projectToken && apiHost) || (datadogApplicationId && datadogClientToken)) {
       ok: boolean;
     }>).detail;
 
-    // The game polls this endpoint once per second per player. Recording every
-    // fast poll creates high-volume analytics without useful per-action insight.
+    // This endpoint is polled frequently; ignore fast polls to reduce noise.
     if (detail.method === 'GET' && detail.path.endsWith('/state') && detail.durationMs < 250) return;
 
     const route = detail.path.replace(/\/api\/rooms\/[^/]+/, '/api/rooms/:code');
@@ -139,7 +95,7 @@ if ((projectToken && apiHost) || (datadogApplicationId && datadogClientToken)) {
       success: detail.ok,
     };
 
-    captureDatadogAction('uno_api_request', context);
+    reportToSentry('uno_api_request', detail.ok ? 'info' : 'error', context);
     if (projectToken && apiHost) posthog.capture('uno_api_request', context);
   });
 
@@ -158,7 +114,7 @@ if ((projectToken && apiHost) || (datadogApplicationId && datadogClientToken)) {
       status_code: detail.status,
     };
 
-    captureDatadogAction('uno_game_action', context);
+    reportToSentry('uno_game_action', detail.ok ? 'info' : 'error', context);
     if (projectToken && apiHost) posthog.capture('uno_game_action', context);
   });
 }
