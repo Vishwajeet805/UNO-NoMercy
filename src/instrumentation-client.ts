@@ -12,10 +12,9 @@ if (projectToken && apiHost) {
     capture_pageleave: false,
     capture_exceptions: true,
     person_profiles: 'identified_only',
-    session_recording: {
-      maskAllInputs: true,
-      maskTextSelector: '*',
-    },
+    // Keep Session Replay off until gameplay performance is re-verified.
+    // Replay's DOM observation/masking adds work on an animation-heavy game screen.
+    disable_session_recording: true,
   });
 
   window.addEventListener('uno:api-metric', (event: Event) => {
@@ -27,6 +26,10 @@ if (projectToken && apiHost) {
       status: number;
       ok: boolean;
     }>).detail;
+
+    // The game polls this endpoint once per second per player. Recording every
+    // poll creates high-volume analytics without useful per-action insight.
+    if (detail.method === 'GET' && detail.path.endsWith('/state')) return;
 
     posthog.capture('uno_api_request', {
       route: detail.path,
