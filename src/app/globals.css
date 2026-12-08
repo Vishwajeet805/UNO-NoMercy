@@ -234,3 +234,74 @@ button { touch-action: manipulation; }
   .felt.arena-table { height: 34vh; }
   .player-hand { padding-top: .4rem; }
 }
+
+
+/* Opponent seating positions retained from the arena layout work. */
+.opponents-ring {
+  inset: 4.15rem 0 auto;
+  height: 10.25rem;
+  max-height: none;
+  display: block;
+  padding: 0;
+}
+.opponent-seat {
+  position: absolute;
+  width: clamp(5rem, 9vw, 7.25rem);
+  flex: none;
+  filter: none;
+}
+.opponent-seat.seat-top-left {
+  left: clamp(5%, calc(50% - 22rem), 19%);
+  top: 0;
+  transform: none !important;
+}
+.opponent-seat.seat-top-right {
+  right: clamp(5%, calc(50% - 22rem), 19%);
+  top: 0;
+  transform: none !important;
+}
+.opponent-seat.seat-left {
+  left: clamp(1rem, 3.5vw, 3rem);
+  top: 3.1rem;
+  transform: none !important;
+}
+.opponent-seat.seat-right {
+  right: clamp(1rem, 3.5vw, 3rem);
+  top: 3.1rem;
+  transform: none !important;
+}
+.opponent-seat.seat-bottom {
+  left: 50%;
+  bottom: 0;
+  top: auto;
+  transform: translateX(-50%) !important;
+}
+.opponent-player { width: 100%; }
+@media (max-width: 700px) {
+  .opponents-ring {
+    inset: 3.65rem .15rem auto;
+    height: 9rem;
+  }
+  .opponent-seat { width: clamp(3.65rem, 16vw, 5.1rem); }
+  .opponent-seat.seat-top-left { left: 3%; }
+  .opponent-seat.seat-top-right { right: 3%; }
+  .opponent-seat.seat-left {
+    left: .2rem;
+    top: 4.35rem;
+  }
+  .opponent-seat.seat-right {
+    right: .2rem;
+    top: 4.35rem;
+  }
+  .opponent-seat.seat-bottom {
+    left: 50%;
+    bottom: 0;
+    top: auto;
+    transform: translateX(-50%) !important;
+  }
+  .opponent-seat .opponent-player { width: 100%; }
+}
+@media (max-height: 680px) and (min-width: 701px) {
+  .opponents-ring { inset-block-start: 3.5rem; height: 8.5rem; }
+  .opponent-seat.seat-left, .opponent-seat.seat-right { top: 2.7rem; }
+}
