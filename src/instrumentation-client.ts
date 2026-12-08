@@ -1,7 +1,9 @@
+import * as Sentry from '@sentry/nextjs';
 import posthog from 'posthog-js';
 
 const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const apiHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
+const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
 if (projectToken && apiHost) {
   posthog.init(projectToken, {
@@ -12,11 +14,49 @@ if (projectToken && apiHost) {
     capture_pageleave: false,
     capture_exceptions: true,
     person_profiles: 'identified_only',
-    // Keep Session Replay off until gameplay performance is re-verified.
-    // Replay's DOM observation/masking adds work on an animation-heavy game screen.
     disable_session_recording: true,
   });
+}
 
+Sentry.init({
+  dsn: sentryDsn,
+  environment: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.NODE_ENV,
+  // Keep production tracing sampled to control event volume while retaining
+  // enough transactions to diagnose intermittent slow turns.
+  tracesSampleRate: process.env.NODE_ENV === 'development' ? 1 : 0.15,
+});
+
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+
+function reportToSentry(
+  name: string,
+  level: 'info' | 'warning' | 'error',
+  context: Record<string, unknown>,
+) {
+  if (!sentryDsn) return;
+
+  Sentry.addBreadcrumb({
+    category: 'uno.performance',
+    message: name,
+    level,
+    data: context,
+  });
+
+  const duration = typeof context.duration_ms === 'number' ? context.duration_ms : 0;
+  const failed = context.success === false;
+  if (failed || duration >= 750) {
+    Sentry.withScope((scope) => {
+      scope.setLevel(failed ? 'error' : 'warning');
+      scope.setTag('uno.performance_event', name);
+      if (typeof context.route === 'string') scope.setTag('uno.route', context.route);
+      if (typeof context.action_type === 'string') scope.setTag('uno.action_type', context.action_type);
+      scope.setContext('uno_timing', context);
+      Sentry.captureMessage(failed ? `UNO ${name} failed` : `Slow UNO ${name}`);
+    });
+  }
+}
+
+if ((projectToken && apiHost) || sentryDsn) {
   window.addEventListener('uno:api-metric', (event: Event) => {
     const detail = (event as CustomEvent<{
       path: string;
@@ -28,12 +68,12 @@ if (projectToken && apiHost) {
       ok: boolean;
     }>).detail;
 
-    // The game polls this endpoint once per second per player. Recording every
-    // poll creates high-volume analytics without useful per-action insight.
+    // This endpoint is polled frequently; ignore fast polls to reduce noise.
     if (detail.method === 'GET' && detail.path.endsWith('/state') && detail.durationMs < 250) return;
 
-    posthog.capture('uno_api_request', {
-      route: detail.path,
+    const route = detail.path.replace(/\/api\/rooms\/[^/]+/, '/api/rooms/:code');
+    const context = {
+      route,
       method: detail.method,
       duration_ms: detail.durationMs,
       server_duration_ms: detail.serverDurationMs,
@@ -50,7 +90,10 @@ if (projectToken && apiHost) {
       state_afk_ms: detail.serverTimings.state_afk,
       status_code: detail.status,
       success: detail.ok,
-    });
+    };
+
+    reportToSentry('uno_api_request', detail.ok ? 'info' : 'error', context);
+    if (projectToken && apiHost) posthog.capture('uno_api_request', context);
   });
 
   window.addEventListener('uno:game-action-metric', (event: Event) => {
@@ -61,15 +104,14 @@ if (projectToken && apiHost) {
       status: number;
     }>).detail;
 
-    posthog.capture('uno_game_action', {
+    const context = {
       action_type: detail.actionType,
       duration_ms: detail.durationMs,
       success: detail.ok,
       status_code: detail.status,
-    });
+    };
+
+    reportToSentry('uno_game_action', detail.ok ? 'info' : 'error', context);
+    if (projectToken && apiHost) posthog.capture('uno_game_action', context);
   });
-} else if (process.env.NODE_ENV !== 'production') {
-  throw new Error(
-    'NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is configured',
-  );
 }
