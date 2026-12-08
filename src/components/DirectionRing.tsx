@@ -1,12 +1,12 @@
 import { memo } from 'react';
 
 /** Presentational only: direction comes from authoritative server state. */
-export const DirectionRing = memo(function DirectionRing({ direction }: { direction: 1 | -1 }) {
+export const DirectionRing = memo(function DirectionRing({ direction, celebrating = false }: { direction: 1 | -1; celebrating?: boolean }) {
   const motionPathId = direction === 1 ? 'direction-ring-cw' : 'direction-ring-ccw';
 
   return (
     <svg
-      className={`a-ring ${direction === 1 ? 'cw' : 'ccw'}`}
+      className={`a-ring ${direction === 1 ? 'cw' : 'ccw'} ${celebrating ? 'is-celebrating' : ''}`}
       viewBox="0 0 800 440"
       preserveAspectRatio="none"
       role="img"
