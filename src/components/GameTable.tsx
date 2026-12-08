@@ -1,6 +1,7 @@
 'use client';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
+import { DirectionRing } from './DirectionRing';
 import { Avatar, Confirm, Modal, copyText } from './ui';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { ActFn } from './RoomClient';
@@ -213,6 +214,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       {/* table centre */}
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
+        <DirectionRing direction={g.dir} />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
           <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
