@@ -68,6 +68,13 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     previousGamePhase.current = g.phase;
     previousGameRound.current = g.round;
   }, [g.phase, g.round, g.turn, g.events]);
+
+  useEffect(() => {
+    if (!showGameIntro) return;
+    const timer = setTimeout(() => setShowGameIntro(false), 1150);
+    return () => clearTimeout(timer);
+  }, [showGameIntro]);
+
   // ----- react to new server events: sounds, toasts, flashes -----
   useEffect(() => {
     const fresh = g.events.filter((e) => e.n > lastEvent.current);
