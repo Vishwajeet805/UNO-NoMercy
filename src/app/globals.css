@@ -342,3 +342,19 @@ button { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .a-ring .moving-arrow { visibility: hidden; }
 }
+
+/* Playful comic-book motion accents; visual-only and never block game input. */
+.a-ring .moving-arrow path { fill: #ffe45c; stroke: #24103c; stroke-width: 3.5; stroke-linejoin: round; paint-order: stroke fill; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7)) drop-shadow(0 0 7px rgba(255,224,80,.8)); }
+.a-ring.is-celebrating { animation: direction-ring-celebrate .95s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes direction-ring-celebrate { 0% { filter: brightness(1); } 28% { filter: brightness(1.9) drop-shadow(0 0 16px rgba(255,220,90,.95)); } 62% { filter: brightness(1.45) drop-shadow(0 0 9px rgba(255,220,90,.65)); } 100% { filter: brightness(1); } }
+.game-start-intro { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; opacity: 0; visibility: hidden; }
+.game-start-intro.is-visible { visibility: visible; animation: game-start-overlay .95s ease-out both; }
+.game-start-title { padding: .12em .42em .18em; color: #fff; background: linear-gradient(135deg,#ffdf45 0%,#ff8b2b 52%,#ef3c43 100%); border: 3px solid #fff; border-radius: 13px; box-shadow: 0 5px 0 #381344,0 0 0 4px #29113e,0 12px 28px rgba(0,0,0,.55),0 0 30px rgba(255,203,73,.55); font-family: Impact,'Arial Black',system-ui,sans-serif; font-size: clamp(2.25rem,7vw,5rem); font-style: italic; letter-spacing: .045em; line-height: 1; text-shadow: 3px 4px 0 #5b1b5d,-1px -1px 0 #5b1b5d; transform: rotate(-5deg) scale(.25); }
+.game-start-intro.is-visible .game-start-title { animation: game-start-title-pop .95s cubic-bezier(.16,1.35,.42,1) both; }
+.game-start-subtitle { margin-top: .8rem; padding: .25rem .7rem; color: #fff; background: rgba(21,8,38,.88); border: 1px solid rgba(255,255,255,.65); border-radius: 999px; font-size: clamp(.62rem,1.6vw,.82rem); font-weight: 950; letter-spacing: .2em; text-shadow: 0 2px 5px #000; }
+.game-start-burst { position: absolute; color: #ffe45c; font-size: clamp(8rem,25vw,18rem); line-height: 1; opacity: 0; text-shadow: 0 0 22px rgba(255,220,90,.8),3px 4px 0 #4c1b72; transform: rotate(-15deg) scale(.2); }
+.game-start-intro.is-visible .game-start-burst { animation: game-start-burst-pop .9s ease-out both; }
+@keyframes game-start-title-pop { 0% { opacity: 0; transform: rotate(-14deg) scale(.2); } 38% { opacity: 1; transform: rotate(4deg) scale(1.12); } 58% { transform: rotate(-3deg) scale(.96); } 76% { transform: rotate(1deg) scale(1.02); } 100% { opacity: 1; transform: rotate(-2deg) scale(1); } }
+@keyframes game-start-burst-pop { 0% { opacity: 0; transform: rotate(-15deg) scale(.2); } 32% { opacity: .9; transform: rotate(8deg) scale(1.05); } 100% { opacity: 0; transform: rotate(22deg) scale(1.35); } }
+@keyframes game-start-overlay { 0%,82% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .game-start-intro.is-visible { animation: none; opacity: 1; } .game-start-intro.is-visible .game-start-title { animation: none; opacity: 1; transform: none; } .game-start-intro.is-visible .game-start-burst { display: none; } .a-ring.is-celebrating { animation: none; } }
