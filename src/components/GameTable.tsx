@@ -62,10 +62,8 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     const isRematch = previousPhase === 'over' || previousPhase === 'matchOver';
     if (g.phase === 'play' && (isFreshInitialStart || isNewRound || isRematch)) {
       setShowGameIntro(true);
-      const timer = setTimeout(() => setShowGameIntro(false), 1150);
       previousGamePhase.current = g.phase;
       previousGameRound.current = g.round;
-      return () => clearTimeout(timer);
     }
     previousGamePhase.current = g.phase;
     previousGameRound.current = g.round;
