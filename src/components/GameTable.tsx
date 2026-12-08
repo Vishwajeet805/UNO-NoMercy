@@ -1,6 +1,7 @@
 'use client';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
+import { DirectionRing } from './DirectionRing';
 import { Avatar, Confirm, Modal, copyText } from './ui';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { ActFn } from './RoomClient';
@@ -32,6 +33,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [flash, setFlash] = useState<null | { text: string; kind: string }>(null);
   const [shake, setShake] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [showGameIntro, setShowGameIntro] = useState(false);
+  const previousGamePhase = useRef<string | null>(null);
+  const previousGameRound = useRef(g.round);
   const lastEvent = useRef<number>(g.events.length ? g.events[g.events.length - 1].n : 0);
   const prevTurnMine = useRef(false);
   const knownCards = useRef<Set<number> | null>(null);
@@ -48,6 +52,28 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     document.addEventListener('fullscreenchange', h);
     return () => document.removeEventListener('fullscreenchange', h);
   }, []);
+
+  // Play a short decorative intro only when a new round actually starts.
+  // Clients joining mid-game won't replay it; rematches and next rounds will.
+  useEffect(() => {
+    const previousPhase = previousGamePhase.current;
+    const isFreshInitialStart = previousPhase === null && g.turn === 0 && g.events.some((event) => event.type === 'start');
+    const isNewRound = previousGameRound.current !== g.round;
+    const isRematch = previousPhase === 'over' || previousPhase === 'matchOver';
+    if (g.phase === 'play' && (isFreshInitialStart || isNewRound || isRematch)) {
+      setShowGameIntro(true);
+      previousGamePhase.current = g.phase;
+      previousGameRound.current = g.round;
+    }
+    previousGamePhase.current = g.phase;
+    previousGameRound.current = g.round;
+  }, [g.phase, g.round, g.turn, g.events]);
+
+  useEffect(() => {
+    if (!showGameIntro) return;
+    const timer = setTimeout(() => setShowGameIntro(false), 1150);
+    return () => clearTimeout(timer);
+  }, [showGameIntro]);
 
   // ----- react to new server events: sounds, toasts, flashes -----
   useEffect(() => {
@@ -187,6 +213,11 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   return (
     <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
+      <div className={`game-start-intro ${showGameIntro ? 'is-visible' : ''}`} aria-hidden="true">
+        <span className="game-start-burst">✦</span>
+        <span className="game-start-title">GAME ON!</span>
+        <span className="game-start-subtitle">NO MERCY · LET'S PLAY</span>
+      </div>
       {/* top bar */}
       <header className="z-20 flex items-center justify-between gap-2 px-3 pt-2 sm:px-5">
         <button className="rounded-full bg-black/40 px-3 py-1.5 font-mono text-sm font-bold tracking-widest text-uno-yellow" onClick={async () => notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed')} title="Copy invite link">
@@ -213,6 +244,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       {/* table centre */}
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
         <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
+        <DirectionRing direction={g.dir} celebrating={showGameIntro} />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
           <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
