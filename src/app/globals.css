@@ -305,3 +305,36 @@ button { touch-action: manipulation; }
   .opponents-ring { inset-block-start: 3.5rem; height: 8.5rem; }
   .opponent-seat.seat-left, .opponent-seat.seat-right { top: 2.7rem; }
 }
+
+
+/* Animated turn-direction ring — independent of the existing arena background. */
+.game-center > .a-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(90vw, 900px);
+  height: min(56vh, 480px);
+  pointer-events: none;
+  fill: #a5efff;
+  opacity: .78;
+  z-index: 1;
+}
+.a-ring ellipse { fill: none; stroke: #7fe3ff; }
+.a-ring .base { stroke-width: 12; opacity: .3; }
+.a-ring .flow {
+  stroke-width: 6;
+  stroke-dasharray: 18 7;
+  animation: a-flow 14s linear infinite;
+}
+.a-ring.ccw .flow { animation-direction: reverse; }
+@keyframes a-flow { to { stroke-dashoffset: -100; } }
+@media (max-width: 700px) {
+  .game-center > .a-ring {
+    width: 96vw;
+    height: min(42vh, 320px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-ring .flow { animation: none !important; }
+}
