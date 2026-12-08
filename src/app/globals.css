@@ -338,3 +338,7 @@ button { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .a-ring .flow { animation: none !important; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .a-ring .moving-arrow { visibility: hidden; }
+}
