@@ -34,6 +34,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [shake, setShake] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [showGameIntro, setShowGameIntro] = useState(false);
+  const [showFullscreenPrompt, setShowFullscreenPrompt] = useState(false);
   const previousGamePhase = useRef<string | null>(null);
   const previousGameRound = useRef(g.round);
   const lastEvent = useRef<number>(g.events.length ? g.events[g.events.length - 1].n : 0);
@@ -62,6 +63,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     const isRematch = previousPhase === 'over' || previousPhase === 'matchOver';
     if (g.phase === 'play' && (isFreshInitialStart || isNewRound || isRematch)) {
       setShowGameIntro(true);
+      if (!document.fullscreenElement) setShowFullscreenPrompt(true);
       previousGamePhase.current = g.phase;
       previousGameRound.current = g.round;
     }
@@ -195,8 +197,20 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   })();
 
   const fullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen().catch(() => {});
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const request = document.documentElement.requestFullscreen;
+    if (request) {
+      void request.call(document.documentElement).then(() => setShowFullscreenPrompt(false)).catch(() => {
+        notify('Fullscreen is blocked by this browser. Use the browser menu or fullscreen control.');
+        setShowFullscreenPrompt(false);
+      });
+    } else {
+      notify('Fullscreen is not supported here. You can still play in responsive mode.');
+      setShowFullscreenPrompt(false);
+    }
   };
 
   const topColor = COLOR_HEX[g.color];
@@ -213,6 +227,17 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   return (
     <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
+      {showFullscreenPrompt && !fs && (
+        <div className="fullscreen-prompt" role="dialog" aria-label="Enter fullscreen">
+          <div className="fullscreen-prompt-card">
+            <span className="text-2xl" aria-hidden="true">⛶</span>
+            <p className="mt-2 text-lg font-black">Ready to play?</p>
+            <p className="mt-1 text-sm text-white/70">Enter fullscreen for a more immersive table.</p>
+            <button className="btn btn-yellow mt-4 w-full" onClick={fullscreen}>Enter fullscreen</button>
+            <button className="mt-2 w-full rounded-xl px-3 py-2 text-sm text-white/60 hover:bg-white/10" onClick={() => setShowFullscreenPrompt(false)}>Continue without fullscreen</button>
+          </div>
+        </div>
+      )}
       <div className={`game-start-intro ${showGameIntro ? 'is-visible' : ''}`} aria-hidden="true">
         <span className="game-start-burst">✦</span>
         <span className="game-start-title">GAME ON!</span>
