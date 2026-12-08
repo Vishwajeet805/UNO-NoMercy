@@ -1,6 +1,9 @@
 'use client';
+import type React from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
+import { DirectionRing } from './DirectionRing';
+import { fan, seatLayout, Side } from '@/lib/arena-layout';
 import { Avatar, Confirm, Modal, copyText } from './ui';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { ActFn } from './RoomClient';
@@ -175,15 +178,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   const topColor = COLOR_HEX[g.color];
   const dirIcon = g.dir === 1 ? '↻' : '↺';
-  const seatPositions = opponents.length === 1
-    ? ['seat-top-right']
-    : opponents.length === 2
-      ? ['seat-top-left', 'seat-top-right']
-      : opponents.length === 3
-        ? ['seat-top-left', 'seat-top-right', 'seat-bottom']
-        : opponents.length === 4
-          ? ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right']
-          : ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right', 'seat-bottom'];
+  const seats = seatLayout(opponents.length);
 
   return (
     <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
@@ -202,17 +197,18 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       </header>
 
       {/* opponents arranged around the arena */}
-      <section className="opponents-ring pointer-events-none absolute inset-0 z-10" aria-label="Opponents">
+      <section className="a-seats pointer-events-none absolute inset-0 z-10" aria-label="Opponents">
         {opponents.map((p, i) => (
-          <div key={p.id} className={`opponent-seat ${seatPositions[i] ?? 'seat-top'}`}>
-            <Opponent p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
+          <div key={p.id} className="a-seat" style={{ left: `${seats[i].x}%`, top: `${seats[i].y}%` }}>
+            <Opponent side={seats[i].side} p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
           </div>
         ))}
       </section>
 
       {/* table centre */}
       <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
-        <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
+        <div className="a-table" aria-hidden="true"><div className="a-fire" /></div>
+        <DirectionRing direction={g.dir} />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
           <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
@@ -286,6 +282,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
             {hand.map((c, i) => {
               const can = me.playable.includes(c.id);
               const n = hand.length;
+              const f = fan(i, n);
               const overlap = n <= 6 ? 0.12 : n <= 10 ? 0.38 : n <= 16 ? 0.52 : 0.62;
               return (
                 <UnoCard
@@ -295,8 +292,8 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
                   playable={can}
                   dim={myTurn && !can && !over}
                   onClick={() => onCard(c)}
-                  className={`${can ? '-translate-y-3' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
-                  style={{ marginLeft: i === 0 ? 0 : `calc(var(--w) * -${overlap})`, zIndex: i }}
+                  className={`a-card ${can ? 'a-up' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
+                  style={{ marginLeft: i === 0 ? 0 : `calc(var(--w) * -${overlap})`, zIndex: i, '--r': `${f.rotate}deg`, '--y': `${f.drop}px` } as React.CSSProperties}
                 />
               );
             })}
@@ -365,31 +362,31 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   );
 }
 
-const Opponent = memo(function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: boolean; vulnerable: boolean }) {
-  const backs = Math.min(p.count, 5);
+const Opponent = memo(function Opponent({ p, side, showScore, vulnerable }: { p: PublicPlayer; side: Side; showScore: boolean; vulnerable: boolean }) {
+  const backs = p.eliminated ? 0 : Math.min(p.count, 7);
   return (
-    <div className={`relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
-      <div className={`opponent-portrait relative rounded-full ${p.isCurrent ? 'is-active animate-glow ring-4 ring-yellow-300' : ''}`}>
-        <Avatar id={p.id} name={p.name} size={48} />
-        {p.isCurrent && <><span className="absolute -right-3 -top-2 text-lg">▶</span><span className="opponent-bam">BAM!</span></>}
-        {p.eliminated && <span className="absolute inset-0 flex items-center justify-center text-2xl">💀</span>}
+    <div className={`a-player ${side} ${p.isCurrent ? 'active' : ''} ${p.eliminated ? 'out' : ''}`}>
+      <div className="a-id">
+        <div className="a-name">{p.name}</div>
+        <div className="a-portrait">
+          <Avatar id={p.id} name={p.name} size={48} />
+          <span key={p.count} className="a-count animate-popIn">{p.eliminated ? 'OUT' : p.count}</span>
+        </div>
+        {p.count === 1 && !p.eliminated && <span className={`a-uno ${vulnerable && !p.unoCalled ? 'animate-pulse !bg-red-600 !text-white' : ''}`}>UNO!</span>}
+        {showScore && <span className="text-[10px] font-bold">{p.score}pt</span>}
       </div>
-      <div className="mt-0.5 max-w-full truncate text-xs font-extrabold sm:text-sm">{p.name}</div>
-      <div className="mt-1.5 flex h-[3.1rem] items-center justify-center">
-        {!p.eliminated && Array.from({ length: backs }).map((_, i) => (
-          <UnoCard key={i} size="xs" className="!h-[2.9rem] !w-[1.95rem] shrink-0" style={{ marginLeft: i === 0 ? 0 : '-1.3rem', transform: `rotate(${(i - (backs - 1) / 2) * 6}deg)`, zIndex: i }} />
-        ))}
-      </div>
-      <div className="mt-0.5 flex items-center gap-1">
-        <span key={p.count} className={`min-w-[1.8rem] animate-popIn rounded-full px-2 py-0.5 text-center text-xs font-black ${p.count >= 20 ? 'bg-red-600' : p.count >= 12 ? 'bg-orange-500' : 'bg-white/15'}`}>{p.eliminated ? 'OUT' : p.count}</span>
-        {p.count === 1 && !p.eliminated && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${p.unoCalled ? 'bg-uno-yellow text-black' : vulnerable ? 'animate-pulse bg-red-600' : 'bg-uno-yellow text-black'}`}>UNO!</span>}
-        {showScore && <span className="rounded-full bg-black/40 px-1.5 py-0.5 text-[10px] font-bold">{p.score}pt</span>}
+      <div className="a-backs">
+        {Array.from({ length: backs }, (_, i) => {
+          const f = fan(i, backs, 36);
+          return <UnoCard key={i} size="xs" style={{ transform: `translateY(${f.drop}px) rotate(${f.rotate}deg)` }} />;
+        })}
       </div>
     </div>
   );
 }, (prev, next) =>
   prev.showScore === next.showScore &&
   prev.vulnerable === next.vulnerable &&
+  prev.side === next.side &&
   prev.p.id === next.p.id &&
   prev.p.name === next.p.name &&
   prev.p.count === next.p.count &&

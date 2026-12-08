@@ -305,3 +305,44 @@ button { touch-action: manipulation; }
   .opponents-ring { inset-block-start: 3.5rem; height: 8.5rem; }
   .opponent-seat.seat-left, .opponent-seat.seat-right { top: 2.7rem; }
 }
+
+/* ---------- Forest arena ---------- */
+.game-arena { background: #0d1240 url('/arena/forest.svg') center / cover; }
+.game-arena::before { background: radial-gradient(ellipse at 50% 46%, transparent 40%, rgba(4,4,22,.82) 100%); }
+.game-arena::after { display: none; }
+.a-table, .game-center > .a-ring { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
+.a-table { width: min(78vw, 860px); height: min(48vh, 440px); border-radius: 50%; background: radial-gradient(ellipse, #3277c9, #1d478f 60%, #172c68); box-shadow: inset 0 0 50px #0a1648, 0 12px 0 #0c1440, 0 0 60px #4b6dff66; }
+.a-ring { width: min(64vw, 680px); height: min(40vh, 360px); fill: #a5efff; opacity: .75; }
+.a-ring ellipse { fill: none; stroke: #7fe3ff; }
+.a-ring .base { stroke-width: 12; opacity: .3; }
+.a-ring .flow { stroke-width: 6; stroke-dasharray: 18 7; animation: a-flow 14s linear infinite; }
+.a-ring.ccw .flow { animation-direction: reverse; }
+@keyframes a-flow { to { stroke-dashoffset: -100; } }
+.a-fire { position: absolute; left: 14%; top: 44%; width: 22px; height: 30px; border-radius: 50% 50% 45% 45% / 70% 70% 30% 30%; background: radial-gradient(circle at 50% 75%, #fff3a0, #ffa51f 55%, #e4401b); box-shadow: 0 0 34px 14px #ff8a2455; animation: a-flicker .9s ease-in-out infinite alternate; }
+@keyframes a-flicker { to { transform: scale(.88, 1.12); opacity: .85; } }
+.a-seat { position: absolute; translate: -50% -50%; }
+.a-player { display: flex; align-items: center; gap: .6rem; }
+.a-player.top { flex-direction: row-reverse; }
+.a-player.left, .a-player.right { flex-direction: column; }
+.a-player.out { opacity: .4; filter: grayscale(1); }
+.a-id { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.a-name { min-width: 5.5rem; max-width: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 5px; text-align: center; font-weight: 800; font-size: .8rem; background: linear-gradient(90deg, #1e86d6, #2456b5); border: 1px solid #9fd8ff88; }
+.a-portrait { position: relative; padding: 4px; border-radius: 9px; background: #14245a; border: 2px solid #8fb4e8; }
+.active .a-portrait { border-color: #ffd84a; box-shadow: 0 0 18px #ffd84a; }
+.a-count { position: absolute; right: -16px; bottom: 0; min-width: 22px; padding: 1px 4px; border-radius: 4px; background: #fff; color: #111; text-align: center; font-weight: 900; font-size: .8rem; }
+.a-uno { padding: 0 6px; border-radius: 9px; background: #f2c20c; color: #111; font-size: .65rem; font-weight: 900; }
+.a-backs { display: flex; justify-content: center; }
+.a-backs .ucard.sz-xs { --w: 2.2rem; flex: none; }
+.a-backs .ucard + .ucard { margin-left: -1.35rem; }
+.a-player.left .a-backs { rotate: 24deg; }
+.a-player.right .a-backs { rotate: -24deg; }
+.player-hand .ucard.a-card { transform: translateY(var(--y)) rotate(var(--r)); transition: transform .12s ease-out; }
+.player-hand .ucard.a-card.a-up { transform: translateY(calc(var(--y) - 12px)) rotate(var(--r)); }
+.player-hand .ucard.a-card:hover, .player-hand .ucard.a-card:focus-visible, .player-hand .ucard.a-card.pending-play { transform: translateY(-20px) scale(1.07); z-index: 99 !important; }
+@media (max-width: 640px) {
+  .a-table { width: 94vw; height: 30vh; }
+  .a-ring { width: 82vw; height: 25vh; }
+  .a-backs { display: none; }
+  .a-name { min-width: 0; max-width: 4.2rem; font-size: .68rem; }
+}
+@media (prefers-reduced-motion: reduce) { .a-ring .flow, .a-fire { animation: none !important; } }
