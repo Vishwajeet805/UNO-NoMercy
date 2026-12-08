@@ -320,11 +320,13 @@ button { touch-action: manipulation; }
   opacity: .78;
   z-index: 1;
 }
-.a-ring ellipse { fill: none; stroke: #7fe3ff; }
+.a-ring ellipse { fill: none; stroke: #ffe45c; }
 .a-ring .base { stroke-width: 12; opacity: .3; }
 .a-ring .flow {
+  stroke: #ffe45c;
   stroke-width: 6;
   stroke-dasharray: 18 7;
+  filter: drop-shadow(0 0 5px rgba(255,224,80,.55));
   animation: a-flow 14s linear infinite;
 }
 .a-ring.ccw .flow { animation-direction: reverse; }
@@ -358,3 +360,28 @@ button { touch-action: manipulation; }
 @keyframes game-start-burst-pop { 0% { opacity: 0; transform: rotate(-15deg) scale(.2); } 32% { opacity: .9; transform: rotate(8deg) scale(1.05); } 100% { opacity: 0; transform: rotate(22deg) scale(1.35); } }
 @keyframes game-start-overlay { 0%,82% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .game-start-intro.is-visible { animation: none; opacity: 1; } .game-start-intro.is-visible .game-start-title { animation: none; opacity: 1; transform: none; } .game-start-intro.is-visible .game-start-burst { display: none; } .a-ring.is-celebrating { animation: none; } }
+
+
+/* Keep the playable-card glow inside a padded scroll viewport instead of clipping it at the hand edges. */
+.player-hand .overflow-x-auto {
+  padding: 1.65rem clamp(1rem, 3vw, 2rem) .9rem;
+  margin-top: -.85rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(190,143,255,.45) transparent;
+  overscroll-behavior-x: contain;
+}
+.player-hand .flex.w-max { padding-inline: .65rem; }
+.player-hand .ucard.playable { filter: drop-shadow(0 0 7px rgba(190,143,255,.42)); }
+
+.fullscreen-prompt {
+  position: absolute; inset: 0; z-index: 80; display: grid; place-items: center;
+  padding: 1.25rem; background: rgba(5,3,12,.58); backdrop-filter: blur(5px);
+}
+.fullscreen-prompt-card {
+  width: min(22rem, 100%); padding: 1.5rem; text-align: center; border-radius: 1.4rem;
+  border: 1px solid rgba(255,228,92,.42); background: linear-gradient(145deg, rgba(49,20,78,.98), rgba(13,8,24,.98));
+  box-shadow: 0 18px 60px rgba(0,0,0,.55), 0 0 28px rgba(255,228,92,.14);
+}
+@media (max-height: 680px) {
+  .player-hand .overflow-x-auto { padding-top: 1.35rem; padding-bottom: .65rem; }
+}
