@@ -194,11 +194,20 @@ button { touch-action: manipulation; }
   box-shadow: 0 0 0 2px #fff, 0 0 22px 4px rgba(190,143,255,.7), 0 12px 22px rgba(0,0,0,.7);
 }
 .game-arena .ucard.pending-play {
+  /* Acknowledge a legal play locally while the authoritative server move is in flight. */
   transform: translateY(-1.15rem) scale(1.06);
   filter: brightness(1.12);
   box-shadow: 0 0 0 3px #fff, 0 0 28px 7px rgba(190,143,255,.9), 0 14px 24px rgba(0,0,0,.72);
-  animation: pending-play-pulse .55s ease-in-out infinite alternate;
+  animation:
+    pending-play-flight .34s cubic-bezier(.2,.8,.25,1) forwards,
+    pending-play-pulse .55s ease-in-out .34s infinite alternate;
+  will-change: transform, filter;
   pointer-events: none;
+}
+@keyframes pending-play-flight {
+  0% { transform: translateY(-1.15rem) scale(1.06); }
+  65% { transform: translateY(-19vh) scale(1.12) rotate(-3deg); }
+  100% { transform: translateY(-25vh) scale(.94) rotate(0deg); }
 }
 @keyframes pending-play-pulse {
   from { filter: brightness(1.05); }
