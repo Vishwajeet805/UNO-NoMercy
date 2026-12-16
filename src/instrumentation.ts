@@ -1,15 +1,15 @@
-import { createOnRequestError } from '@posthog/next';
+import * as Sentry from '@sentry/nextjs';
 import { getPostHogServer } from './lib/posthog-server';
 
-export function register() {
+export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('./sentry.server.config');
     getPostHogServer();
+  }
+
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    await import('./sentry.edge.config');
   }
 }
 
-export const onRequestError = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
-  ? createOnRequestError({
-      apiKey: process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
-      host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
-    })
-  : undefined;
+export const onRequestError = Sentry.captureRequestError;
