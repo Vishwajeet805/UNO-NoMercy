@@ -1,98 +1,279 @@
-# UNO No Mercy — real-time multiplayer
+<div align="center">
 
-Browser-based multiplayer **UNO Show 'em No Mercy** for 2–6 players. Create a private room, send the invite link
-(WhatsApp share built in), and play together in real time. No accounts, no downloads.
+# UNO No Mercy
 
-**Stack:** Next.js (App Router) + TypeScript · Tailwind CSS · Neon PostgreSQL · Drizzle ORM · Zod · Vercel
+### The chaos of UNO. The convenience of playing online.
 
-## How real-time works (and why there is no WebSocket server)
+**A real-time, private-room multiplayer card game for 2–6 players.**
 
-Vercel serverless functions cannot hold WebSocket connections. Instead of adding a second hosting provider, the game uses a
-**server-authoritative state in Postgres + short polling**:
+Create a room · Invite your friends · Stack ridiculous penalties · Survive the Mercy rule.
 
-* The whole game state (hands, draw pile, turn, penalties) lives server-side in Neon, one row per round.
-* Every change bumps a `rev` counter on the room. Clients poll `GET /api/rooms/:code/state?rev=N` about once a second; if nothing
-  changed the server answers with a tiny `{unchanged:true}`. After your own action the response already contains the new state,
-  so your own moves feel instant. Typical latency for other players' moves: ≤ ~1 s.
-* Actions are serialised per room with a row lock (`SELECT … FOR UPDATE`), so two players can never act at the same time.
-* If you later want true push, swap the polling hook in `src/components/RoomClient.tsx` for Ably/Pusher/PartyKit; the server API is unchanged.
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
+[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/)
 
-## Security model
+</div>
 
-* Game logic runs only on the server (`src/lib/engine`). The client sends *intent* ("play card 42, colour blue"); the server
-  checks turn, ownership and legality.
-* Each player gets a random secret token (stored in their browser only; the DB keeps just its SHA-256 hash).
-  A player's view contains **only their own hand** — opponents' cards and the draw pile never leave the server.
-* Nicknames are unique per room (case-insensitive); inputs are validated with Zod; rooms expire after 24 h of inactivity and are cleaned up automatically.
+---
 
-## Rules implemented
+## 🃏 About the game
 
-Source: Mattel's official instruction sheet (HWV18). 168-card deck: per colour 0–9 ×2, Skip ×3, Reverse ×3, Draw 2 ×3, Draw 4 ×3,
-Discard All ×3, Skip Everyone ×2; plus Wild Reverse Draw 4 ×8, Wild Draw 6 ×4, Wild Draw 10 ×4, Wild Color Roulette ×4.
-(The sheet gives the 168 total; the per-card split is the community-documented distribution that adds up to it.)
+UNO No Mercy is a browser-based multiplayer implementation of the extra-chaotic UNO No Mercy ruleset. Play with **2 to 6 people** in a private room. No account creation, no app installation, and no complicated setup: one player creates a room and shares its invite link.
 
-| Rule | Behaviour |
-|---|---|
-| Matching | colour, number or symbol; wilds always playable |
-| Draw cards | +2, +4, Wild Reverse +4, Wild +6, Wild +10; **stack with equal or higher value** (any colour); or take the whole penalty and lose your turn |
-| No playable card | draw until you get a playable card, then play it (you can't draw voluntarily while holding a playable card) |
-| Skip / Reverse | Reverse acts as Skip with two players |
-| Skip Everyone | you play again |
-| Wild Reverse +4 | reverses, +4 the other way; with two players the penalty comes back to you |
-| Color Roulette | next player names a colour, draws until it appears (wilds don't count), keeps all, loses turn; the named colour becomes active\* |
-| Discard All | dump every card of that colour from your hand |
-| 7 / 0 | 7: swap hands with anyone (host toggle) · 0: every hand moves one seat in the direction of play |
-| Mercy rule | reaching 25 cards knocks you out (host can change the limit) |
-| UNO | one card left and not called before the next player acts → anyone can catch you: draw 2 |
-| Winning | first to empty their hand, or last player standing; optional points-to-1000 scoring (+250 per knocked-out player) |
+This project focuses on more than just putting cards on a screen. The game rules are enforced on the server, each player receives only the information they are allowed to see, and room state is persisted in PostgreSQL so friends can play across separate browsers and devices.
 
-\* The sheet doesn't say which colour is active after Roulette; this implementation uses the colour the victim names.
+## ✨ Highlights
 
-Host settings: 7-0, stacking, mercy limit, starting hand, missed-UNO penalty, scoring target.
+| Feature | What it does |
+| --- | --- |
+| 🔗 Private rooms | Create a room with a unique six-character code and share its invite link. |
+| 👥 Multiplayer lobby | Support 2–6 players, nickname validation, ready states and host controls. |
+| 📱 Easy invitations | Copy the room link or share it through WhatsApp. |
+| 🎮 Full game flow | Play rounds, rematches and matches with server-validated actions. |
+| 💥 No Mercy cards | Wild Draw 6, Wild Draw 10, Wild Reverse Draw 4, Color Roulette, Discard All and Skip Everyone. |
+| 🔥 7–0 rule | Swap hands with a chosen player using 7; rotate every hand using 0. |
+| ⚖️ Configurable rules | Host can configure stacking, 7–0, Mercy limit, starting hand, missed-UNO penalty and scoring target. |
+| 🏆 Match stats | Track wins, points, games played and Mercy knockouts. |
+| 🔊 Game feedback | Card/action animations, sound effects, turn feedback and event notifications. |
+| 🖥️ Immersive play | Responsive game table and fullscreen support. |
+| 🔄 Rejoin support | Reopen the room link to recover a seat while the room/session remains valid. |
 
-## Local development
+## 📜 Rules at a glance
 
-```bash
+The implementation follows the UNO Show 'em No Mercy (HWV18) rules reference, with configurable house settings.
+
+- **Match a card** by colour, number or symbol. Wild cards can be played regardless of the active colour.
+- **Stack draw penalties** when stacking is enabled: an equal or higher-value draw card can increase the penalty. Otherwise, take the accumulated cards and lose the turn.
+- **Draw when you cannot play.** The game enforces the current turn and playable-card rules.
+- **Skip Everyone** gives the player another turn.
+- **Reverse** changes direction; in a two-player game it acts as a Skip.
+- **Wild Reverse Draw 4** reverses direction and applies a four-card penalty.
+- **Color Roulette** makes the affected player choose a colour and draw until that colour appears. Wild cards do not satisfy the chosen colour.
+- **Discard All** removes every card of the matching colour from your hand.
+- **7–0 rule:** a 7 swaps your hand with a chosen player; a 0 rotates all hands in the direction of play. The host can disable this rule.
+- **Mercy rule:** reaching the configured hand-size limit knocks a player out. The default is 25 cards.
+- **UNO call:** a player with one card left must call UNO; if caught before the next player acts, the configured penalty applies.
+- **Win:** empty your hand first or be the last player remaining. Optional match scoring is also available.
+
+### Special cards
+
+<details>
+<summary><strong>See the No Mercy card effects</strong></summary>
+
+| Card | Effect |
+| --- | --- |
+| Draw 2 / Draw 4 | Adds to the draw penalty. |
+| Wild Reverse Draw 4 | Reverses play and applies +4. |
+| Wild Draw 6 / Wild Draw 10 | Choose a colour and apply a large draw penalty. |
+| Color Roulette | The affected player chooses a colour and draws until it appears. |
+| Discard All | Discard all cards of the same colour from your hand. |
+| Skip Everyone | All other players are skipped; you play again. |
+| 7 | Swap hands with a chosen player. |
+| 0 | Rotate all players' hands in the direction of play. |
+
+</details>
+
+## 🧠 Architecture
+
+The application uses a **server-authoritative game model**. The browser sends an action request; the server validates it against the current game state and rules engine, persists the result, and returns the requesting player's updated view.
+
+~~~text
+┌──────────────────────┐
+│   Browser clients    │
+│  Lobby / Game table  │
+└──────────┬───────────┘
+           │ HTTP actions + state polling
+           ▼
+┌──────────────────────┐
+│   Next.js API routes │
+│ Auth · Validation    │
+│ Room & game actions  │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│   Game service       │
+│ Server-side rules    │
+│ Turn / action checks │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ Neon PostgreSQL      │
+│ Rooms · Players      │
+│ Game state · History │
+└──────────────────────┘
+~~~
+
+### How multiplayer state stays in sync
+
+This project uses **PostgreSQL-backed state with short polling**, rather than maintaining WebSocket connections from Vercel serverless functions.
+
+1. The authoritative game state is stored on the server in the database. Hands and the draw pile are not sent as shared room state.
+2. Each room has a revision number that changes when its state changes.
+3. Clients poll the room state approximately once per second while the page is visible; polling backs off while the tab is hidden.
+4. A player's own action receives the updated authoritative view in its HTTP response, so the acting player does not need to wait for the next poll.
+5. The client avoids starting a competing state poll while its own action is in flight.
+
+This is a deliberate trade-off for a turn-based card game: straightforward deployment and durable shared state without operating a separate WebSocket service. It is not a claim of sub-second end-to-end latency under every network condition.
+
+## 🔐 Security and data handling
+
+- **Server-side rule enforcement:** the client submits an intended action; the server checks whether it is legal for that player and turn.
+- **Private player hands:** a player's response contains their own hand and permitted public information, not opponents' private cards or the draw pile.
+- **Secret player tokens:** the browser holds the player token; the database stores its SHA-256 hash rather than the raw token.
+- **Validated input:** room actions and user input are validated before being applied.
+- **Nickname uniqueness:** active nicknames are unique within a room, case-insensitively.
+- **Room lifecycle:** inactive rooms are eligible for expiry and cleanup after 24 hours.
+- **No account requirement:** identity is room/session based. Clearing browser storage can mean losing access to that seat.
+
+## 🧰 Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js App Router |
+| Language | TypeScript |
+| UI | React, Tailwind CSS |
+| Database | Neon PostgreSQL |
+| Database access | Drizzle ORM |
+| Validation | Zod |
+| Analytics | PostHog |
+| Hosting | Vercel |
+| Testing | Node test runner / tsx, PostgreSQL integration tests and Playwright browser tests |
+
+## 🚀 Run locally
+
+### Prerequisites
+
+- Node.js (use a current version compatible with the project's Next.js release)
+- npm
+- A PostgreSQL database (Neon is used for the hosted setup)
+
+### 1. Clone the repository
+
+~~~bash
+git clone https://github.com/Vishwajeet805/UNO-NoMercy.git
+cd UNO-NoMercy
+~~~
+
+### 2. Install dependencies
+
+~~~bash
 npm install
-cp .env.example .env.local        # set DATABASE_URL
-npm run db:migrate                # creates the tables (idempotent)
-npm run dev                       # http://localhost:3000
-npm test                          # rules engine: scenario tests + 800 simulated games
-```
+~~~
 
-Integration tests (need a local Postgres in `DATABASE_URL`): `npx tsx tests/service.test.ts`.
-Multi-browser end-to-end test (Playwright): `python3 tests/e2e/multi_browser.py` against a running server.
+### 3. Configure environment variables
 
-## Environment variables
+Copy the example file:
 
-| Name | Required | Description |
-|---|---|---|
-| `DATABASE_URL` | yes | Postgres connection string. On Neon use the pooled string (`-pooler`) with `sslmode=require`. |
+~~~bash
+cp .env.example .env.local
+~~~
 
-No other secrets are needed. Never commit `.env*` files (they are git-ignored).
+Add your database connection string and, optionally, your PostHog project settings:
 
-## Deploying to Vercel
+~~~env
+DATABASE_URL=postgres://USER:PASSWORD@HOST/DB?sslmode=require
 
-1. Push this repo to GitHub and **Import** it in Vercel (framework: Next.js is auto-detected).
-2. Add a Neon database (Vercel → Storage → Neon) or any Postgres, and set `DATABASE_URL` for Production/Preview.
-3. Run `DATABASE_URL=… npm run db:migrate` once to create the tables.
-4. Deploy. Every `git push` to `main` redeploys automatically.
+# Optional: PostHog project analytics
+NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=
+NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
+~~~
 
-`vercel.json` pins functions to `sin1` (Singapore); change it to the region nearest your Neon database.
+For Neon, use the pooled connection string (the hostname normally includes -pooler) and keep sslmode=require.
 
-## Layout
+### 4. Create the database tables
 
-```
-src/lib/engine/      pure rules engine (types.ts is shared with the browser, engine.ts is server-only)
-src/lib/service.ts   rooms, auth, lobby + game actions, stats, AFK handling, cleanup
-src/app/api/…        REST endpoints (create/join/state/action)
-src/components/      Home, Lobby, GameTable, cards, modals
-drizzle/0000_init.sql  database schema
-tests/               engine tests, service integration tests, Playwright E2E
-```
+~~~bash
+npm run db:migrate
+~~~
 
-## Limitations
+Run migrations against the same database configured in DATABASE_URL.
 
-* Polling, not push: ~1 s propagation. Fine for card games; not for twitch gameplay.
-* No account system: if a player clears their browser storage mid-game they can't reclaim their seat.
-* Fan project; UNO® is a trademark of Mattel and this project is not affiliated with Mattel.
+### 5. Start the development server
+
+~~~bash
+npm run dev
+~~~
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## 🧪 Tests and quality checks
+
+~~~bash
+# Rules-engine tests and simulations
+npm test
+
+# TypeScript validation
+npm run typecheck
+
+# Production build
+npm run build
+~~~
+
+Additional integration and multi-browser test scripts are documented in the repository where available. Database-backed tests require a PostgreSQL database configured for the test environment; browser tests require their Playwright setup.
+
+## ☁️ Deployment
+
+The application is configured for Vercel and uses Neon PostgreSQL for persistent game data.
+
+1. Import the repository into Vercel.
+2. Provision or connect a PostgreSQL database.
+3. Add DATABASE_URL to the relevant Vercel environments.
+4. Run npm run db:migrate against the production database before serving the application.
+5. Deploy the project.
+
+The current vercel.json configures the Vercel function region as sin1 (Singapore). Keep the application region and database region reasonably close to reduce network round trips.
+
+## 🗂️ Project structure
+
+~~~text
+UNO-NoMercy/
+├── src/
+│   ├── app/              # Next.js pages and API routes
+│   ├── components/       # Lobby, game table, cards and UI
+│   └── lib/
+│       ├── engine/       # Game types and rules engine
+│       ├── service.ts    # Room, player and game operations
+│       └── ...           # Client, API types, sound and utilities
+├── drizzle/
+│   └── 0000_init.sql     # PostgreSQL schema
+├── scripts/              # Database migration utilities
+├── tests/                # Engine, service and browser tests
+├── .env.example
+├── package.json
+└── README.md
+~~~
+
+## 🧭 Current limitations
+
+- State synchronization uses polling, not WebSocket push.
+- A player who clears browser storage may lose their room session.
+- The app requires a reachable application server and database.
+- UNO® is a trademark of Mattel. This is an independent fan project and is not affiliated with, endorsed by, or sponsored by Mattel.
+
+## 🛣️ Possible next steps
+
+Ideas for future development include richer match history, optional player accounts and cross-device seat recovery, further latency instrumentation, and expanded automated browser coverage. These are ideas, not promises about a release schedule.
+
+## 🤝 Contributing
+
+Bug reports, thoughtful suggestions and pull requests are welcome.
+
+1. Open an issue describing the problem or proposed improvement.
+2. Keep changes focused and explain the reason behind them.
+3. Run the relevant tests, typecheck and production build.
+4. Include reproduction steps for gameplay or synchronization bugs.
+
+## 📄 License
+
+No license file is currently present in this repository. Until an open-source license is added, the source code is not granted general permission for reuse, redistribution or modification.
+
+---
+
+<div align="center">
+
+**Built for friends, competitive turns, and absolutely zero mercy.** 🃏
+
+</div>
