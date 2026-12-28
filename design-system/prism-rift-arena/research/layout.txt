@@ -1,0 +1,45 @@
+## UI Pro Max Stack Guidelines
+**Stack:** html-tailwind | **Query:** responsive layout overflow grid
+**Source:** stacks/html-tailwind.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Layout
+- **Guideline:** Grid gaps
+- **Description:** Use consistent gap utilities for spacing
+- **Do:** gap-4 gap-6 gap-8
+- **Don't:** Margins on individual items
+- **Code Good:** grid gap-6
+- **Code Bad:** grid with mb-4 on each item
+- **Severity:** Medium
+- **Docs URL:** https://tailwindcss.com/docs/gap
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Typography
+- **Guideline:** Text truncation
+- **Description:** Handle long text gracefully
+- **Do:** truncate or line-clamp-*
+- **Don't:** Overflow breaking layout
+- **Code Good:** line-clamp-2
+- **Code Bad:** No overflow handling
+- **Severity:** Medium
+- **Docs URL:** https://tailwindcss.com/docs/text-overflow
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** Images
+- **Guideline:** Reserve image space
+- **Description:** Give image wrappers an aspect ratio or dimensions to avoid layout shifts
+- **Do:** aspect-video or explicit dimensions
+- **Don't:** Let images determine layout after load
+- **Code Good:** aspect-video overflow-hidden
+- **Code Bad:** Image without reserved space
+- **Severity:** High
+- **Docs URL:** https://tailwindcss.com/docs/aspect-ratio
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13

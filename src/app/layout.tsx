@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './arena-polish.css';
-import './arena-3d.css';
+import './prism-arena.css';
 
 export const metadata: Metadata = {
   title: 'UNO No Mercy — Play with friends online',

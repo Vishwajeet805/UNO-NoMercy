@@ -9,31 +9,39 @@ from playwright.sync_api import sync_playwright, expect
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
-OUT=Path(os.environ.get("SHOTS","/tmp/uno-arena-3d"))
+OUT=Path(os.environ.get("SHOTS","/tmp/uno-prism-arena"))
 OUT.mkdir(parents=True,exist_ok=True)
-VIEWS=[(360,780),(390,844),(768,1024),(1024,768),(1440,900),(1920,1080),(844,390)]
+VIEWS=[(360,780),(390,844),(768,1024),(1024,768),(1364,674),(1440,900),(1920,1080),(844,390)]
 FIXTURES=json.loads(subprocess.check_output(["node","--import","tsx",str(HERE/"visual-fixture.tsx"),"--json"],cwd=ROOT,text=True))
 URLS={k.lower():os.environ[k] for k in ("BEFORE","AFTER") if os.environ.get(k)} or {"after":"http://localhost:3101"}
-SELECTORS=[".game-arena > header",".felt.arena-table",".game-center",".opponents-ring",".game-status",".player-hand"]
+SELECTORS=[".game-arena > header",".game-center",".opponents-ring",".game-status",".player-hand"]
 
 def geometry(page):
     return page.evaluate("""sels=>Object.fromEntries(sels.map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,[r.x,r.y,r.width,r.height].map(x=>Math.round(x*10)/10)]}))""",SELECTORS)
 
-def verify_3d(page,view):
-    expect(page.locator(".table-camera")).to_have_count(1)
-    expect(page.locator(".table-plane [data-layer]")).to_have_count(5)
-    assert page.locator(".table-plane").evaluate("e=>getComputedStyle(e).transformStyle==='preserve-3d' && getComputedStyle(e).transform!=='none'")
-    assert page.locator(".table-camera").evaluate("e=>getComputedStyle(e).perspective!=='none'")
+def verify_prism(page,view):
+    expect(page.locator(".prism-environment")).to_have_count(1)
+    expect(page.locator(".table-camera")).to_have_count(0)
+    expect(page.locator(".prism-direction")).to_have_count(1)
+    expect(page.locator(".prism-arrows path")).to_have_count(4)
     assert page.locator(".arena-pile-tilt").first.evaluate("e=>getComputedStyle(e).transform!=='none'")
-    expect(page.locator(".static-direction-arrow")).to_be_visible()
-    assert page.locator(".felt.arena-table").evaluate("e=>getComputedStyle(e).backgroundImage.includes('arena-felt-lighting.svg')")
-    assert page.evaluate("""async()=>{let i=new Image();i.src='/materials/arena-polish/arena-felt-lighting.svg';await i.decode();return i.naturalWidth===128}""")
+    assert page.evaluate(r"""async()=>{for(const selector of ['.prism-environment','.prism-portrait-art']){const el=document.querySelector(selector);const src=getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1];if(!src)return false;const i=new Image();i.src=src;await i.decode();if(!i.naturalWidth)return false;}return true}"""),"Missing visual asset"
     assert page.evaluate("""()=>[...document.querySelectorAll('.arena-hud button, .arena-draw-stack, .arena-hand .ucard.playable')].every(e=>{const r=e.getBoundingClientRect();return r.width>=44&&r.height>=44})"""),"Interactive hit target too small"
-    assert page.evaluate("""()=>{const stage=document.querySelector('.arena-stage3d').getBoundingClientRect(), center=document.querySelector('.game-center').getBoundingClientRect();return center.left>=stage.left-1&&center.right<=stage.right+1&&center.top>=stage.top-1&&center.bottom<=stage.bottom+1}"""),"Piles clipped"
-    assert page.evaluate("""()=>{const center=document.querySelector('.arena-pile-row').getBoundingClientRect();return [...document.querySelectorAll('.opponent-seat')].every(e=>{const r=e.getBoundingClientRect();return r.right<=center.left||r.left>=center.right||r.bottom<=center.top||r.top>=center.bottom})}"""),"Opponent plate overlaps piles"
+    assert page.evaluate("""()=>{const stage=document.querySelector('.prism-field').getBoundingClientRect(), center=document.querySelector('.game-center').getBoundingClientRect();return center.left>=stage.left-1&&center.right<=stage.right+1&&center.top>=stage.top-1&&center.bottom<=stage.bottom+1}"""),"Piles clipped"
+    assert page.evaluate("""()=>{const center=document.querySelector('.prism-pile-row').getBoundingClientRect();return [...document.querySelectorAll('.opponent-seat')].every(e=>{const r=e.getBoundingClientRect();return r.right<=center.left||r.left>=center.right||r.bottom<=center.top||r.top>=center.bottom})}"""),"Opponent overlaps piles"
+    assert page.evaluate("""()=>{const selectors=['.arena-hud','.prism-field','.arena-status','.arena-hand'];const rects=selectors.map(s=>document.querySelector(s).getBoundingClientRect());return rects.every((r,i)=>i===0||r.top>=rects[i-1].bottom-1)}"""),"Foreground/header overlap"
     assert page.evaluate("()=>[...document.querySelectorAll('.arena-hand .ucard.playable')].every(e=>e.tabIndex===0&&e.getAttribute('aria-disabled')==='false')")
+    assert page.locator(".opponents-ring .ucard:not(.back)").count()==0,"Opponent hand privacy regression"
     if view["game"]["pending"]:
         expect(page.get_by_label("Penalty "+str(view["game"]["pending"]))).to_be_visible()
+    if len(view["game"]["me"]["hand"])>=22:
+        scroll=page.locator(".arena-hand-scroll")
+        assert scroll.evaluate("e=>e.scrollWidth>e.clientWidth")
+        right=page.get_by_role("button",name="Scroll hand right")
+        expect(right).to_be_enabled()
+        before=scroll.evaluate("e=>e.scrollLeft")
+        right.click()
+        assert scroll.evaluate("e=>e.scrollLeft")>before
 
 def verify_controls(page,view,posts):
     phase=view["game"]["phase"]
@@ -92,7 +100,7 @@ with sync_playwright() as p:
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),"Page overflow"
                 dismiss=page.get_by_role("button",name="Continue without fullscreen")
                 if dismiss.is_visible():dismiss.click()
-                if variant=="after": verify_3d(page,view)
+                if variant=="after": verify_prism(page,view)
                 key=f"{w}x{h}/{name}"
                 results.setdefault(key,{})[variant]=geometry(page)
                 page.screenshot(path=str(OUT/f"{variant}-{w}x{h}-{name}.png"),animations="disabled",full_page=True)

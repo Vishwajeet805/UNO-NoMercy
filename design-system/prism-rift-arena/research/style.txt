@@ -1,0 +1,75 @@
+## UI Pro Max Search Results
+**Domain:** style | **Query:** immersive 3D gaming arcade
+**Source:** styles.csv | **Found:** 3 results
+
+### Result 1
+- **Style ID:** 3d-and-hyperrealism
+- **Style Category:** 3D & Hyperrealism
+- **Aliases:**
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Depth, realistic textures, 3D models, spatial navigation, tactile, skeuomorphic elements, rich detail, immersive
+- **Primary Colors:** Deep Navy #001F3F, Forest Green #228B22, Burgundy #800020, Gold #FFD700, Silver #C0C0C0
+- **Effects & Animation:** WebGL/Three.js 3D, realistic shadows (layers), physics lighting, parallax (3-5 layers), smooth 3D (300-400ms)
+- **Best For:** Gaming, product showcase, immersive experiences, high-end e-commerce, architectural viz, VR/AR
+- **Light Mode ✓:** conditional
+- **Dark Mode ✓:** conditional
+- **Performance:** cost:high|drivers:animation,large-images
+- **Accessibility:** risk:high|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** threejs|react-three-fiber|custom
+- **Complexity:** High
+- **AI Prompt Keywords:** Build an immersive 3D interface using realistic textures, 3D models (Three.js/Babylon.js), complex shadows, realistic lighting, parallax scrolling (3-5 layers), physics-based motion. Include skeuomorphic elements with tactile detail.
+- **CSS/Technical Keywords:** transform: translate3d, perspective: 1000px, WebGL canvas, Three.js/Babylon.js library, box-shadow: complex multi-layer, background: complex gradients, filter: drop-shadow()
+- **Implementation Checklist:** ☐ WebGL/Three.js integrated, ☐ 3D models loaded, ☐ Parallax 3-5 layers, ☐ Realistic lighting verified, ☐ Complex shadows rendered, ☐ Physics animation smooth 300-400ms
+- **Design System Variables:** --perspective: 1000px, --parallax-layers: 5, --lighting-intensity: realistic, --shadow-depth: 20-40%, --animation-duration: 300-400ms
+- **rtl_level:** full
+
+### Result 2
+- **Style ID:** skeuomorphism
+- **Style Category:** Skeuomorphism
+- **Aliases:**
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Realistic, texture, depth, 3D appearance, real-world metaphors, shadows, gradients, tactile, detailed, material
+- **Primary Colors:** Rich realistic: wood, leather, metal colors, detailed gradients (8-12 stops), metallic effects
+- **Effects & Animation:** Realistic shadows (layers), depth (perspective), texture details (noise, grain), realistic animations (300-500ms)
+- **Best For:** Legacy apps, gaming, immersive storytelling, premium products, luxury, realistic simulations, education
+- **Light Mode ✓:** conditional
+- **Dark Mode ✓:** conditional
+- **Performance:** cost:high|drivers:animation,large-images
+- **Accessibility:** risk:low|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** css-in-js|custom
+- **Complexity:** High
+- **AI Prompt Keywords:** Design a realistic, textured interface with 3D depth, real-world metaphors (leather, wood, metal), complex gradients (8-12 stops), realistic shadows, grain/texture overlays, tactile press animations. Perfect for premium/luxury products.
+- **CSS/Technical Keywords:** background: complex gradient (8-12 stops), box-shadow: realistic multi-layer, background-image: texture overlay (noise, grain), filter: drop-shadow, transform: scale on press (300-500ms)
+- **Implementation Checklist:** ☐ Realistic textures applied, ☐ Complex gradients 8-12 stops, ☐ Multi-layer shadows, ☐ Texture overlays present, ☐ Tactile animations smooth, ☐ Depth effect pronounced
+- **Design System Variables:** --gradient-stops: 8-12, --texture-overlay: noise+grain, --shadow-layers: 3+, --animation-duration: 300-500ms, --depth-effect: pronounced, --tactile: true
+- **rtl_level:** full
+
+### Result 3
+- **Style ID:** pixel-art
+- **Style Category:** Pixel Art
+- **Aliases:**
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Retro, 8-bit, 16-bit, gaming, blocky, nostalgic, pixelated, arcade
+- **Primary Colors:** Primary colors (NES Palette), brights, limited palette
+- **Effects & Animation:** Frame-by-frame sprite animation, blinking cursor, instant transitions, marquee text
+- **Best For:** Indie games, retro tools, creative portfolios, nostalgia marketing, Web3/NFT
+- **Light Mode ✓:** supported
+- **Dark Mode ✓:** supported
+- **Performance:** cost:low|drivers:none
+- **Accessibility:** risk:conditional|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** custom|canvas
+- **Complexity:** Medium
+- **AI Prompt Keywords:** Design a pixel art inspired interface. Use: pixelated fonts, 8-bit or 16-bit aesthetic, sharp edges (image-rendering: pixelated), limited color palette, blocky UI elements, retro gaming feel.
+- **CSS/Technical Keywords:** font-family: 'Press Start 2P', image-rendering: pixelated, box-shadow: 4px 0 0 #000 (pixel border), no anti-aliasing
+- **Implementation Checklist:** ☐ Pixelated fonts loaded, ☐ Images sharp (no blur), ☐ CSS box-shadow for pixel borders, ☐ Retro palette, ☐ Blocky layout
+- **Design System Variables:** --pixel-size: 4px, --font: pixel font, --border-style: pixel-shadow, --anti-alias: none
+- **rtl_level:** full

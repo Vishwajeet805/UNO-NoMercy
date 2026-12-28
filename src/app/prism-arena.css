@@ -1,0 +1,440 @@
+/* PRISM RIFT — one continuous arena world, not a dashboard or a poker table.
+   Scenery is baked art; card stacks have live CSS perspective. All state,
+   keyboard input, and interaction are regular DOM over the environment. */
+.game-arena-prism {
+  --prism-ink:#130c29;
+  --prism-surface:#201436;
+  --prism-text:#faf7ff;
+  --prism-muted:#d9cce9;
+  --prism-gold:#ffdc80;
+  --prism-energy:#87ceff;
+  --prism-line:#a893d1;
+  --prism-card-w:clamp(76px,min(8.1vw,13.6vh),120px);
+  --prism-pile-w:clamp(79px,min(8.4vw,15vh),122px);
+  --prism-stock-w:calc(var(--prism-pile-w)*.86);
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  height:auto;
+  min-height:100vh;
+  min-height:100svh;
+  min-height:100dvh;
+  color:var(--prism-text);
+  background:#150a2c;
+  overflow-x:clip;
+}
+.game-arena-prism::before,.game-arena-prism::after { display:none; }
+.game-arena-prism button:disabled { cursor:not-allowed; }
+.game-arena-prism button:not(:disabled) { cursor:pointer; }
+.prism-scene { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+.prism-environment { position:absolute; inset:0; background-image:url('/arena/prism-rift.webp'); background-size:cover; background-position:center; background-color:#180d37; }
+.prism-ambient {
+  position:absolute; inset:0;
+  background:radial-gradient(ellipse at 50% 48%,#bd66ff2a,transparent 53%);
+  background:radial-gradient(ellipse at 50% 48%,color-mix(in srgb,var(--scene-energy) 25%,transparent),transparent 44%);
+}
+.prism-vignette { position:absolute; inset:0; background:linear-gradient(180deg,#0b061d9e 0%,#0b061d20 13%,transparent 30%,transparent 65%,#0c061c5c 100%),radial-gradient(ellipse at 50% 48%,transparent 45%,#0b061d55 100%); }
+.prism-energy-wave {
+  position:absolute; left:50%; top:49%; width:36%; aspect-ratio:1.55; border-radius:42%; opacity:0;
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--scene-energy) 36%,transparent),transparent 66%);
+  animation:prism-wave .68s ease-out both;
+}
+@keyframes prism-wave { 0%{transform:translate(-50%,-50%) scale(.55);opacity:.8} 100%{transform:translate(-50%,-50%) scale(1.8);opacity:0} }
+.prism-impact .prism-environment { animation:prism-impact .35s ease-out; }
+@keyframes prism-impact { 0%,100%{transform:translateX(0) scale(1.02)} 30%{transform:translateX(-4px) scale(1.02)} 58%{transform:translateX(3px) scale(1.02)} }
+
+/* Minimal floating HUD: the scene continues behind it. */
+.game-arena-prism .arena-hud {
+  position:relative; z-index:20; display:grid; grid-template-columns:1fr auto 1fr;
+  align-items:center; gap:12px; min-width:0; padding:12px clamp(14px,3.1vw,48px);
+}
+.prism-brand { display:flex; align-items:center; gap:10px; min-width:0; justify-self:start; }
+.prism-brand>div:last-child { display:grid; gap:2px; }
+.prism-brand strong { white-space:nowrap; font-family:Impact,'Arial Black',system-ui,sans-serif; font-size:clamp(21px,2.5vw,32px); line-height:.99; letter-spacing:.015em; font-weight:950; font-style:italic; text-shadow:0 3px 0 #18082c,0 4px 8px #000b; }
+.prism-brand strong em { font-style:inherit; color:var(--prism-gold); }
+.prism-brand span { color:#eee1ff; font-size:12px; font-weight:750; letter-spacing:.045em; text-shadow:0 1px 4px #080313; }
+.prism-brand-mark { width:35px; height:39px; position:relative; flex:none; }
+.prism-brand-mark i { display:block; width:19px; height:29px; position:absolute; top:5px; left:7px; border:2px solid #f9efff; border-radius:4px; box-shadow:0 2px 3px #060316; }
+.prism-brand-mark i:nth-child(1) { background:#5e45e5; transform:rotate(-27deg) translateX(-7px); }
+.prism-brand-mark i:nth-child(2) { background:#ac49e6; transform:rotate(25deg) translateX(7px); }
+.prism-brand-mark i:nth-child(3) { background:linear-gradient(150deg,#fbe8a0,#e77b46); transform:rotate(-7deg); border-color:#fff7d9; }
+.arena-hud-tools { display:flex; justify-self:end; gap:7px; }
+.game-arena-prism .arena-icon-button,.game-arena-prism .arena-room-code {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-width:44px; min-height:44px;
+  border:1px solid #bca1ec88; border-radius:9px; background:linear-gradient(145deg,#2c1b4ee8,#100a22eb);
+  color:var(--prism-text); box-shadow:inset 0 1px 0 #e4cbff20,0 3px 0 #10091bb8,0 6px 16px #07031262;
+  transition:transform .15s ease,border-color .15s ease,background .15s ease;
+}
+.game-arena-prism .arena-icon-button:disabled { opacity:.45; }
+.game-arena-prism .arena-icon-button:not(:disabled):hover,.game-arena-prism .arena-room-code:hover { background:#402861; border-color:#eed9ff; }
+.game-arena-prism .arena-icon-button:not(:disabled):active,.game-arena-prism .arena-room-code:active { transform:translateY(2px); }
+.game-arena-prism .arena-room-code { justify-self:center; padding:0 14px; font-size:13px; white-space:nowrap; }
+.arena-room-code b { font-weight:850; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
+.prism-room-label { color:var(--prism-muted); font-size:10px; text-transform:uppercase; letter-spacing:.1em; font-weight:800; }
+.game-arena-prism button:focus-visible,.game-arena-prism .ucard:focus-visible { outline:3px solid #fff1a3; outline-offset:4px; }
+
+.prism-stage { position:relative; z-index:1; min-width:0; flex:1 1 auto; display:flex; flex-direction:column; }
+.prism-field { position:relative; isolation:isolate; min-width:0; flex:1 1 auto; min-height:clamp(320px,43vh,540px); }
+.prism-direction { position:absolute; left:50%; top:57%; transform:translate(-50%,-50%); width:min(68%,920px); height:min(86%,490px); z-index:-1; pointer-events:none; }
+.prism-track { display:block; width:100%; height:100%; overflow:visible; }
+.prism-track-outer { fill:#160c2d24; stroke:var(--prism-energy); stroke-width:25; opacity:.15; }
+.prism-track-base { fill:none; stroke:var(--prism-energy); stroke-width:2.5; opacity:.75; }
+.prism-track-flow { fill:none; stroke:var(--prism-energy); stroke-width:5; stroke-linecap:round; stroke-dasharray:1 4; animation:prism-direction-travel 6s linear infinite; }
+.prism-track.counter-clockwise .prism-track-flow { animation-direction:reverse; }
+.prism-arrows { fill:var(--prism-energy); stroke:#f8ecff; stroke-width:1.6; stroke-linejoin:round; filter:drop-shadow(0 0 9px var(--prism-energy)); }
+@keyframes prism-direction-travel { to{stroke-dashoffset:-100} }
+
+/* Opponents sit around the far and side edges of the projected arena.
+   Compact name/portrait strip, private card backs on the floor below it. */
+.game-arena-prism .opponents-ring { position:absolute; inset:0; display:block; max-height:none; height:auto; padding:0; pointer-events:none; z-index:4; }
+.game-arena-prism .opponent-seat {
+  position:absolute; display:block; width:clamp(134px,13vw,187px); left:auto; right:auto; top:auto; bottom:auto;
+  transform:translate(-50%,0) !important;
+}
+.game-arena-prism .prism-seat-far-center { left:50%; top:1%; }
+.game-arena-prism .prism-seat-far-left { left:29%; top:4%; }
+.game-arena-prism .prism-seat-far-right { left:71%; top:4%; }
+.game-arena-prism .prism-seat-left { left:15%; top:44%; transform:translate(-50%,-50%) !important; }
+.game-arena-prism .prism-seat-right { left:85%; top:44%; transform:translate(-50%,-50%) !important; }
+.game-arena-prism .opponents-ring[data-count="2"] .prism-seat-left { left:23%; top:25%; }
+.game-arena-prism .opponents-ring[data-count="2"] .prism-seat-right { left:77%; top:25%; }
+.prism-opponent { width:100%; position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.prism-opponent-label {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:7px;
+  width:100%; min-width:0; padding:5px 6px; border-radius:10px;
+  color:#fff; background:linear-gradient(120deg,#21123cf6,#100a23ed); border:1px solid #a78dcf88;
+  box-shadow:0 3px 0 #10071d9e,0 8px 24px #0803159c,inset 0 1px 0 #f8cdff23;
+}
+.prism-portrait {
+  width:clamp(37px,3.7vw,55px); aspect-ratio:1; position:relative; display:block; flex:none;
+  overflow:hidden; border-radius:7px; background:radial-gradient(circle at 30% 25%,#9a66e1,#28163e);
+  border:1px solid #cdb1fa; box-shadow:0 2px 6px #070316;
+}
+.prism-portrait-initial { position:absolute; inset:0; display:grid; place-items:center; color:white; font-weight:900; font-size:21px; }
+.prism-portrait-art { position:absolute; inset:0; background-image:url('/arena/prism-portraits.webp'); background-repeat:no-repeat; background-size:300% 200%; background-position:var(--portrait-x,0%) var(--portrait-y,0%); }
+.prism-opponent-info { min-width:0; display:grid; gap:1px; }
+.prism-opponent-info strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(12px,1vw,15px); font-weight:850; line-height:1.15; }
+.prism-player-state,.prism-score { font-size:10px; line-height:1.15; letter-spacing:.04em; font-weight:700; color:var(--prism-muted); white-space:nowrap; }
+.prism-opponent-count { display:flex; flex-direction:column; align-items:center; color:#fff; min-width:24px; line-height:1.05; }
+.prism-opponent-count b { font-size:19px; font-weight:900; font-variant-numeric:tabular-nums; }
+.prism-opponent-count small { font-size:9px; color:#d8ccef; font-weight:700; }
+.seat-active .prism-opponent-label { border-color:var(--prism-gold); box-shadow:0 3px 0 #8b572f,0 0 22px #fdc46b60,0 9px 24px #12051fa6; }
+.seat-active .prism-portrait { border-color:#ffe7a4; }
+.seat-active .prism-player-state { color:var(--prism-gold); }
+.seat-out .prism-opponent-label { border-color:#83708b; }
+.seat-out .prism-portrait-art { filter:grayscale(.85); }
+.prism-opponent-cards { display:flex; align-items:flex-start; justify-content:center; min-width:0; min-height:calc(clamp(28px,3.8vw,53px)*1.5 + 4px); padding:1px 4px 3px; position:relative; }
+.prism-opponent-cards::before {
+  content:""; position:absolute; z-index:-1; inset:39% -20% -15%; border-radius:50%;
+  background:radial-gradient(ellipse,#0502179c 0%,#09032070 33%,transparent 72%);
+}
+.prism-opponent-cards:has(.ucard) { -webkit-box-reflect:below -2px linear-gradient(transparent 48%,#ffffff24 100%); }
+.game-arena-prism .opponent-seat .ucard.sz-xs {
+  --w:clamp(28px,3.8vw,53px); transform:rotate(var(--mini-angle,0deg)) translateY(var(--mini-drop,0px));
+  border-width:2px; box-shadow:0 2px 0 #9c87c4,1px 5px 7px #070313b8;
+}
+.game-arena-prism .prism-opponent-card:not(:first-child) { margin-left:calc(var(--w)*-.43); }
+.prism-seat-left .prism-opponent-cards { transform:perspective(420px) rotateX(15deg) rotateZ(-10deg); }
+.prism-seat-right .prism-opponent-cards { transform:perspective(420px) rotateX(15deg) rotateZ(10deg); }
+.prism-uno-mark { position:absolute; right:8%; bottom:0; z-index:7; color:#261406; background:#ffdb76; border:1px solid #fff0b8; border-radius:5px; padding:2px 5px; font-weight:950; font-style:italic; font-size:12px; box-shadow:0 2px 0 #82521b; }
+.prism-uno-mark.uno-vulnerable { background:#ff758b; color:#260b0c; border-color:#ffe6df; }
+
+/* Live game cards and stock are tangible objects resting in the play field. */
+.game-arena-prism .game-center {
+  position:absolute; z-index:5; left:50%; top:58%; transform:translate(-50%,-50%); width:max-content; max-width:100%;
+  display:flex; flex-direction:column; align-items:center; gap:10px; padding:0; margin:0;
+}
+.prism-pile-row { display:flex; align-items:center; justify-content:center; gap:clamp(27px,5.4vw,82px); }
+.prism-pile-group { display:flex; flex-direction:column; align-items:center; gap:11px; min-width:0; }
+.prism-stock-group { transform:translateY(-11px); }
+.arena-draw-stack,.arena-discard-stack { position:relative; isolation:isolate; display:grid; place-items:center; min-width:44px; min-height:44px; padding:7px 10px 12px; }
+.game-arena-prism .arena-draw-stack::before,.game-arena-prism .arena-discard-stack::before { display:none; }
+.game-arena-prism .arena-draw-stack .ucard.sz-pile { --w:var(--prism-stock-w); }
+.game-arena-prism .arena-discard-stack .ucard.sz-pile,.game-arena-prism .prism-card-flight .ucard.sz-pile { --w:var(--prism-pile-w); }
+.arena-pile-tilt { position:relative; transform-style:preserve-3d; }
+.draw-tilt { transform:perspective(620px) rotateX(35deg) rotateZ(-11deg); }
+.discard-tilt { transform:perspective(680px) rotateX(22deg) rotateZ(8deg); }
+.arena-pile-tilt .deck-card { position:absolute; inset:0; }
+.arena-pile-tilt .deck-card-under { transform:translate3d(4px,7px,-13px); }
+.arena-pile-tilt .deck-card-middle { transform:translate3d(2px,3px,-6px); }
+.arena-pile-tilt .deck-card-top { position:relative; transform:translateZ(0); }
+.deck-edge { position:absolute; inset:0; border-radius:10px; transform:translate3d(5px,10px,-20px); background:repeating-linear-gradient(180deg,#e7dff2 0 1px,#a197b1 2px,#fdf4ff 3px); box-shadow:3px 12px 10px #060117ab; }
+.prism-discard-edge { position:absolute; inset:0; border-radius:9px; transform:translate3d(2px,4px,-4px); background:#aa9aba; }
+.prism-deck-ground,.prism-discard-ground { position:absolute; inset:57% -23% -20%; border-radius:50%; z-index:-1; background:radial-gradient(ellipse,#040110d9 0%,#070218a2 24%,transparent 70%); }
+.prism-discard-ground { inset:40% -38% -28%; background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--prism-energy) 30%,transparent),#10042268 38%,transparent 72%); }
+.prism-discard-card { animation:prism-discard-arrive .24s cubic-bezier(.2,.85,.3,1) both; }
+@keyframes prism-discard-arrive { from{transform:translate3d(5px,-8px,7px) scale(1.035);opacity:.7} to{transform:translate3d(0,0,0);opacity:1} }
+.game-arena-prism .arena-draw-stack.can-draw:not(:disabled) .deck-card-top {
+  outline:2px solid #fff0ad; outline-offset:3px; box-shadow:0 0 14px #ffda7aa0,0 3px 0 #b2a5c6,0 8px 14px #090416b5;
+}
+.game-arena-prism .arena-draw-stack.can-draw:not(:disabled):hover .draw-tilt { transform:perspective(620px) rotateX(27deg) rotateZ(-8deg) translateY(-3px); }
+.game-arena-prism .arena-draw-stack:not(:disabled):active .draw-tilt { transform:perspective(620px) rotateX(37deg) rotateZ(-11deg) translateY(2px); }
+.prism-draw-cta { position:absolute; left:50%; bottom:1px; transform:translateX(-50%); background:#ffdb80; border:1px solid #fff1b3; color:#25142a; border-radius:7px; white-space:nowrap; font-size:12px; padding:5px 14px; font-weight:950; box-shadow:0 3px 0 #805225,0 7px 12px #07031692; z-index:3; }
+.prism-pile-caption { display:grid; justify-items:center; gap:3px; text-align:center; }
+.prism-pile-caption b { color:#e5d8f8; font-size:11px; font-weight:850; letter-spacing:.12em; text-shadow:0 2px 5px #05000e; white-space:nowrap; }
+.prism-pile-caption>span { color:#fff; font-size:13px; font-weight:850; background:#180b2be0; border:1px solid #a58bc480; border-radius:6px; padding:4px 9px; line-height:1.15; white-space:nowrap; }
+.prism-match-color { display:inline-flex; align-items:center; gap:5px; text-transform:capitalize; }
+.prism-match-color i { flex:none; width:12px; height:12px; border-radius:50%; border:1px solid #fff; }
+.arena-penalty { position:absolute; z-index:3; right:-7px; top:-7px; display:grid; justify-items:center; line-height:1; padding:7px 9px; font-size:clamp(21px,2.4vw,33px); font-weight:950; font-style:italic; color:#fff; background:linear-gradient(145deg,#d93a63,#8a193c); border:2px solid #ffb8c6; border-radius:10px; box-shadow:0 4px 0 #5e1437,0 0 18px #ff577d80; }
+.arena-penalty small { font-size:9px; font-style:normal; letter-spacing:.08em; padding-top:3px; }
+.arena-direction-label { display:flex; align-items:center; gap:6px; color:#fff; text-shadow:0 2px 3px #070315; font-size:12px; font-weight:750; white-space:nowrap; padding:4px 10px; border:1px solid color-mix(in srgb,var(--prism-energy) 65%,#261a43); border-radius:6px; background:#1a1036e8; }
+.arena-direction-label svg { color:var(--prism-energy); flex:none; }
+.prism-event-banner {
+  position:absolute; top:-23px; left:50%; transform:translate(-50%,-100%);
+  max-width:min(85vw,360px); width:max-content; padding:8px 16px;
+  font-size:clamp(16px,1.8vw,24px); font-weight:950; font-style:italic; text-align:center; line-height:1.13;
+  color:#ffffff; border:2px solid var(--prism-energy); border-radius:8px;
+  background:linear-gradient(145deg,#542a85,#1a0c36); box-shadow:0 4px 0 #100520,0 0 28px color-mix(in srgb,var(--prism-energy) 35%,transparent);
+  animation:prism-message .22s cubic-bezier(.2,.8,.3,1) both; pointer-events:none;
+}
+.prism-event-banner.event-uno { color:#ffebaa; border-color:#ffdc85; }
+.prism-event-banner.event-out,.prism-event-banner.event-caught { border-color:#ff859b; }
+@keyframes prism-message { from{opacity:0;transform:translate(-50%,-90%) scale(.82)} to{opacity:1;transform:translate(-50%,-100%) scale(1)} }
+.prism-event-feed { position:absolute; z-index:3; bottom:7px; left:clamp(15px,3vw,48px); display:grid; gap:5px; max-width:min(23%,280px); pointer-events:none; }
+.prism-event-feed>div { color:#f2eaff; font-size:12px; font-weight:650; background:#140a2bde; border-left:2px solid #b694f1; border-radius:0 6px 6px 0; padding:6px 9px; box-shadow:0 4px 10px #0b04275c; overflow-wrap:anywhere; }
+
+/* Foreground — keep the hand in the scene. No background panel or horizontal divider. */
+.game-arena-prism .arena-status {
+  position:relative; z-index:7; display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px;
+  padding:3px 12px 6px; width:100%; min-width:0;
+}
+.arena-turn-indicator {
+  display:flex; align-items:center; gap:9px; min-height:46px; min-width:0; max-width:min(100%,450px);
+  padding:6px 13px 6px 8px; color:#f1e7ff; background:linear-gradient(120deg,#251542f0,#140c29f5);
+  border:1px solid #bba1e47f; border-radius:9px; box-shadow:0 3px 0 #0c061fc0,0 6px 20px #05031670;
+}
+.arena-turn-indicator>div { display:grid; gap:1px; min-width:0; text-align:left; }
+.arena-turn-indicator b { font-size:16px; line-height:1.1; font-weight:900; overflow-wrap:anywhere; }
+.arena-turn-indicator>div>span:not(:empty) { font-size:12px; color:#e0d2f4; line-height:1.3; overflow-wrap:anywhere; }
+.arena-turn-indicator>div>span:empty { display:none; }
+.prism-turn-dot { display:grid; place-items:center; width:32px; height:32px; flex:none; color:#e8d4ff; background:#4b2e75; border:1px solid #c0a1fc8c; border-radius:7px; }
+.arena-turn-indicator.your-turn { border-color:#ffe299; box-shadow:0 3px 0 #74522d,0 0 24px #ffc56b4a,0 6px 20px #05031670; }
+.arena-turn-indicator.your-turn b { color:#ffe6a3; }
+.arena-turn-indicator.your-turn .prism-turn-dot { background:#ffe098; color:#2b1a32; border-color:#fff1bf; }
+.arena-turn-indicator.has-penalty { border-color:#f68ba2; }
+.arena-turn-indicator.has-penalty .prism-turn-dot { background:#b93762; color:#fff; border-color:#ffbace; }
+.prism-action {
+  min-height:44px; max-width:100%; overflow-wrap:anywhere; padding:7px 18px; font-size:14px;
+  font-weight:900; color:#fff; border:1px solid #d2b6ff91; background:#312049;
+  border-radius:8px; box-shadow:0 3px 0 #140c26,0 5px 15px #05021680; transition:transform .15s ease;
+}
+.prism-action:not(:disabled):active { transform:translateY(2px); }
+.prism-action:disabled { opacity:.6; }
+.prism-action-uno { color:#21112b; background:linear-gradient(145deg,#ffe79a,#ffbb5f); border-color:#fff1bb; box-shadow:0 4px 0 #845724; font-size:19px; font-style:italic; }
+.prism-action-catch { background:#9b2952; border-color:#ff9bb7; }
+.prism-action-secondary { background:#301d4dea; }
+.game-arena-prism .arena-hand {
+  position:relative; z-index:8; flex:none; display:grid;
+  grid-template-columns:minmax(128px,18%) minmax(0,1fr) minmax(100px,13%); align-items:end;
+  gap:8px; border:0; box-shadow:none; background:none; padding:0 clamp(12px,2.8vw,42px) max(10px,env(safe-area-inset-bottom));
+}
+.prism-local-seat { display:flex; align-items:center; gap:9px; min-width:0; align-self:center; padding:7px 0; }
+.prism-local-seat .prism-portrait { width:clamp(45px,5.4vw,76px); border-width:2px; border-color:#cbb3f1; box-shadow:0 4px 0 #1b1031,0 7px 18px #080314c0; }
+.prism-local-seat.is-active .prism-portrait { border-color:#ffe4a4; box-shadow:0 3px 0 #7f5028,0 0 19px #ffe18491; }
+.prism-local-info { display:grid; min-width:0; gap:3px; text-shadow:0 1px 5px #100521; }
+.prism-local-info b { font-size:clamp(13px,1.3vw,18px); line-height:1.12; font-weight:900; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.prism-local-info b small { color:var(--prism-gold); font-weight:850; font-size:10px; }
+.prism-local-info>span { font-size:12px; color:#eee3ff; font-weight:650; line-height:1.2; }
+.arena-mercy { display:flex; align-items:center; gap:4px; color:#ffb7c7 !important; }
+.arena-mercy svg { flex:none; }
+.arena-hand-scroll { width:100%; max-width:100%; overflow-x:auto; overflow-y:hidden; padding:27px 13px 19px; scrollbar-width:thin; scrollbar-color:#bda1f2 #25154380; overscroll-behavior-x:contain; }
+.arena-hand-cards { display:flex; align-items:center; justify-content:center; width:max-content; min-width:100%; gap:9px; padding-inline:8px; }
+.game-arena-prism .arena-hand .ucard.sz-hand { --w:var(--prism-card-w); --lift:0px; cursor:default; transition:transform .17s cubic-bezier(.2,.8,.3,1),opacity .16s,box-shadow .16s; }
+.arena-hand-cards[data-fan="true"] { gap:0; }
+.arena-hand-cards[data-fan="true"] .ucard { rotate:var(--fan-angle,0deg); translate:0 var(--fan-sink,0px); }
+.arena-hand-cards[data-fan="true"] .ucard:not(:first-child) { margin-left:calc(-1 * min(23px,calc(var(--prism-card-w) - 48px))); }
+.game-arena-prism .arena-hand .ucard.playable { --lift:-7px; cursor:pointer; transform:translateY(var(--lift)); box-shadow:0 0 0 2px #fff2b4,0 0 17px #f5b9ff88,0 3px 0 #c4b4d5,0 10px 18px #080315d4; }
+.game-arena-prism .arena-hand .ucard.dim { filter:brightness(.79) saturate(.87); }
+.game-arena-prism .arena-hand .ucard.pending-play { --lift:-13px; transform:translateY(var(--lift)) scale(1.045); animation:none; filter:none; }
+.game-arena-prism .arena-hand .ucard:focus-visible { --lift:-15px; transform:translateY(var(--lift)); z-index:50 !important; }
+@media (hover:hover) {
+  .game-arena-prism .arena-hand .ucard.playable:hover { --lift:-16px; transform:translateY(var(--lift)) scale(1.035); z-index:49 !important; }
+}
+.game-arena-prism .arena-hand .ucard.animate-dealIn { animation:prism-deal .32s cubic-bezier(.2,.8,.35,1) both; }
+@keyframes prism-deal { from{transform:translate3d(22px,-24px,0) rotate(-8deg) scale(.88);opacity:.1} to{transform:translateY(var(--lift));opacity:1} }
+.prism-hand-controls { display:flex; justify-content:flex-end; align-self:center; gap:6px; min-width:0; }
+.arena-hand-empty { padding:35px 10px; color:#f1e5ff; font-weight:750; text-align:center; }
+
+/* Card art is the existing local design. Improve material finish and legibility,
+   without reconstructing a third-party card face or exposing anyone's hand. */
+.game-arena-prism .ucard { background-image:linear-gradient(145deg,#ffffff1c,transparent 45%,#0a031833); background-size:auto; border-color:#fdf5ff; box-shadow:0 2px 0 #aa9bbd,0 5px 0 #756b89,2px 9px 16px #070315c0,inset 0 1px 2px #ffffff3f; }
+.game-arena-prism .ucard::after { content:""; position:absolute; inset:0; pointer-events:none; background:var(--material-card-stock) repeat; background-size:96px; opacity:.13; }
+.game-arena-prism .ucard:not(.c-wild):not(.back) .oval { background-image:none; }
+.game-arena-prism .ucard.c-yellow .ctr { color:#805d00; }
+.game-arena-prism .ucard.c-yellow .cn { color:#251d0a; text-shadow:none; }
+.game-arena-prism .ucard.c-green .ctr { color:#10643b; }
+.game-arena-prism .ucard.c-red .ctr { color:#ad202c; }
+.game-arena-prism .ucard.c-blue .ctr { color:#174d9f; }
+.game-arena-prism .ucard.back {
+  background:linear-gradient(140deg,#6f4fc0,#231145 54%,#0d0822); border-color:#eff0fc;
+}
+.game-arena-prism .ucard.back .oval { background:linear-gradient(145deg,#c6adff,#8257d4 53%,#483380); border:2px solid #efeaff; inset:29% 8%; border-radius:17%; box-shadow:inset 0 0 0 2px #461e7e,0 0 10px #b79bff81; }
+.game-arena-prism .ucard.back .ctr { font-size:calc(var(--w)*.24); color:#fff; letter-spacing:-.04em; text-shadow:0 2px 2px #241246; }
+.game-arena-prism .ucard.back::before { content:""; position:absolute; inset:9% 10%; border-radius:calc(var(--w)*.08); border:1px solid #d5b8fa7e; background:repeating-conic-gradient(from 45deg,#ab8afd24 0 22.5deg,transparent 22.5deg 45deg); }
+.game-arena-prism .arena-discard-stack .ucard { box-shadow:0 2px 0 #a69cbb,2px 5px 0 #817297,3px 10px 17px #090415db,0 0 14px color-mix(in srgb,var(--prism-energy) 44%,transparent); }
+
+/* Server-driven card transit. One overlay per fresh update, never captures input. */
+.prism-card-flight { position:absolute; z-index:19; left:var(--flight-x); top:var(--flight-y); pointer-events:none; transform-origin:center; animation:prism-card-flight .53s cubic-bezier(.2,.72,.22,1) both; }
+@keyframes prism-card-flight {
+  0%{transform:translate(-50%,-50%) translate3d(0,0,0) rotate(-13deg) scale(var(--flight-from));opacity:0}
+  18%{opacity:1}
+  83%{transform:translate(-50%,-50%) translate3d(var(--flight-dx),var(--flight-dy),0) rotate(5deg) scale(var(--flight-to));opacity:1}
+  100%{transform:translate(-50%,-50%) translate3d(var(--flight-dx),var(--flight-dy),0) rotate(5deg) scale(var(--flight-to));opacity:0}
+}
+
+/* Round start, dialogs and event log keep the same new visual language. */
+.game-arena-prism .game-start-intro { background:radial-gradient(ellipse at center,#31145aaf,transparent 62%); z-index:28; }
+.game-arena-prism .game-start-title { font-size:clamp(42px,7vw,96px); font-style:italic; color:#fff3ca; padding:.08em .2em; border:none; border-radius:0; background:none; text-shadow:0 5px 0 #602d83,0 9px 21px #0a021f,0 0 35px #e2b0ffb5; box-shadow:none; }
+.game-arena-prism .game-start-subtitle { color:#fff; background:#2d184eee; border-color:#d7b5ff; border-radius:6px; letter-spacing:.15em; }
+.arena-log-panel { position:absolute; right:clamp(12px,3vw,42px); top:72px; z-index:35; width:min(350px,calc(100% - 24px)); max-height:min(61vh,510px); overflow-y:auto; padding:11px 14px; background:#1d1035f7; border:1px solid #b797df; border-radius:11px; box-shadow:0 16px 42px #050114b5; font-size:13px; color:var(--prism-text); }
+.arena-log-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:4px; font-size:16px; font-weight:850; color:#fff0cb; }
+.game-arena-prism .arena-dialog { position:fixed; inset:0; margin:auto; width:min(410px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow-y:auto; padding:20px; color:var(--prism-text); background:linear-gradient(145deg,#352054,#180d30 75%); border:1px solid #c3a5ec; border-radius:13px; box-shadow:0 5px 0 #0f0522,0 20px 58px #050114df,inset 0 1px 0 #e9ceff33; }
+.game-arena-prism .arena-dialog-wide { width:min(480px,calc(100% - 24px)); }
+.game-arena-prism .arena-dialog::backdrop { background:#080316be; }
+.arena-dialog-head { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:15px; }
+.arena-dialog-head h2 { font-size:22px; font-weight:900; color:#ffe6a6; line-height:1.15; overflow-wrap:anywhere; }
+.arena-dialog-copy { color:#e7d9f9; font-size:14px; line-height:1.65; margin-bottom:16px; }
+.game-arena-prism .arena-dialog .btn { min-height:44px; border-radius:8px; }
+.arena-color-choice { min-height:68px; border:2px solid #f8f0ff; border-radius:9px; font-size:18px; font-weight:850; text-transform:capitalize; box-shadow:0 4px 0 #140721; transition:transform .15s; }
+.arena-color-choice:hover { transform:translateY(-2px); }
+.arena-color-choice:active { transform:translateY(2px); }
+.arena-result-icon { display:grid; place-items:center; margin:0 auto 10px; width:74px; height:74px; color:#ffdf8a; background:linear-gradient(140deg,#653d7b,#24123b); border:2px solid #ffdb80; border-radius:13px; box-shadow:0 0 22px #e9b64c54,0 4px 0 #100520; }
+
+/* Tablet landscape / compact view. A deliberately smaller far hand leaves room
+   for the central stacks. Natural vertical scroll is preferable to clipping. */
+@media (min-width:768px) and (max-height:650px) {
+  .game-arena-prism { --prism-card-w:clamp(65px,12.5vh,88px); --prism-pile-w:clamp(68px,15vh,95px); }
+  .game-arena-prism .arena-hud { padding-block:8px; }
+  .prism-field { min-height:300px; }
+  .game-arena-prism .opponent-seat .ucard.sz-xs { --w:34px; }
+  .prism-opponent-cards { min-height:54px; gap:3px; }
+  .prism-opponent-label .prism-portrait { width:38px; }
+  .arena-hand-scroll { padding-top:21px; padding-bottom:15px; }
+}
+@media (max-width:767px) {
+  .game-arena-prism {
+    --prism-card-w:clamp(65px,16vw,82px);
+    --prism-pile-w:clamp(73px,17vw,97px);
+    --prism-stock-w:calc(var(--prism-pile-w)*.85);
+  }
+  .prism-environment { background-image:url('/arena/prism-rift-mobile.webp'); background-position:center 48%; }
+  .game-arena-prism .arena-hud { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 8px; padding:8px 10px 2px; }
+  .prism-brand { grid-column:1; grid-row:1; gap:5px; }
+  .prism-brand strong { font-size:20px; }
+  .prism-brand span { font-size:10px; }
+  .prism-brand-mark { width:26px; height:30px; }
+  .prism-brand-mark i { width:15px; height:23px; left:5px; top:3px; }
+  .arena-hud-tools { grid-column:2; grid-row:1; gap:4px; }
+  .game-arena-prism .arena-room-code { grid-row:2; grid-column:1/-1; justify-self:center; min-height:44px; padding:0 10px; font-size:12px; }
+  .prism-room-label { font-size:10px; }
+  .prism-field { min-height:325px; }
+  .prism-direction { top:55%; width:75%; height:min(66%,310px); }
+  .game-arena-prism .opponent-seat { width:clamp(83px,22vw,120px); }
+  .game-arena-prism .prism-seat-far-left { left:25%; top:2%; }
+  .game-arena-prism .prism-seat-far-center { left:50%; top:1%; }
+  .game-arena-prism .prism-seat-far-right { left:75%; top:2%; }
+  .game-arena-prism .prism-seat-left { left:12%; top:49%; }
+  .game-arena-prism .prism-seat-right { left:88%; top:49%; }
+  .game-arena-prism .opponents-ring[data-count="2"] .prism-seat-left { left:25%; top:19%; }
+  .game-arena-prism .opponents-ring[data-count="2"] .prism-seat-right { left:75%; top:19%; }
+  .prism-opponent { gap:5px; }
+  .prism-opponent-label { grid-template-columns:auto minmax(0,1fr); gap:4px; padding:4px; border-radius:7px; align-items:center; }
+  .prism-opponent-label .prism-portrait { width:32px; border-radius:5px; }
+  .prism-opponent-info strong { font-size:11px; }
+  .prism-player-state { font-size:8px; letter-spacing:.01em; }
+  .prism-score { font-size:9px; }
+  .prism-opponent-count { grid-column:1/-1; flex-direction:row; justify-content:center; gap:3px; }
+  .prism-opponent-count b { font-size:13px; }
+  .prism-opponent-count small { font-size:10px; }
+  .prism-opponent-cards { min-height:38px; padding-top:0; }
+  .game-arena-prism .opponent-seat .ucard.sz-xs { --w:22px; border-width:1.5px; }
+  .game-arena-prism .prism-opponent-card:not(:first-child) { margin-left:-10px; }
+  .prism-uno-mark { right:0; bottom:0; font-size:10px; }
+  .game-arena-prism .game-center { top:59%; gap:7px; }
+  .prism-pile-row { gap:clamp(10px,3.2vw,30px); }
+  .prism-pile-group { gap:7px; }
+  .game-arena-prism .arena-draw-stack,.game-arena-prism .arena-discard-stack { padding:4px 4px 7px; }
+  .prism-pile-caption b { font-size:10px; letter-spacing:.06em; }
+  .prism-pile-caption>span { font-size:11px; padding:3px 6px; }
+  .arena-direction-label { font-size:10px; padding:3px 7px; }
+  .arena-penalty { right:-5px; top:-7px; font-size:19px; padding:5px; border-width:1px; }
+  .arena-penalty small { font-size:8px; }
+  .prism-draw-cta { padding:4px 8px; font-size:11px; }
+  .prism-event-banner { top:-11px; padding:5px 9px; font-size:15px; max-width:190px; }
+  .prism-event-feed { display:none; }
+  .game-arena-prism .arena-status { padding:0 8px 3px; }
+  .arena-turn-indicator { min-height:45px; padding:5px 9px; }
+  .arena-turn-indicator b { font-size:14px; }
+  .arena-turn-indicator>div>span:not(:empty) { font-size:11px; }
+  .prism-action { font-size:12px; padding:6px 10px; }
+  .game-arena-prism .arena-hand {
+    grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"identity scroll" "hand hand"; align-items:center;
+    column-gap:6px; row-gap:0; padding:0 10px max(6px,env(safe-area-inset-bottom));
+  }
+  .prism-local-seat { grid-area:identity; padding:2px 0; gap:6px; }
+  .prism-local-seat .prism-portrait { width:42px; }
+  .prism-local-info { gap:1px; }
+  .prism-local-info b { font-size:13px; }
+  .prism-local-info>span { font-size:11px; }
+  .prism-hand-controls { grid-area:scroll; }
+  .arena-hand-scroll { grid-area:hand; padding:19px 5px 12px; }
+  .arena-hand-cards { gap:8px; padding-inline:4px; }
+  .arena-hand-cards[data-fan="true"] { gap:7px; }
+  .arena-hand-cards[data-fan="true"] .ucard { rotate:0deg; translate:0 0; }
+  .arena-hand-cards[data-fan="true"] .ucard:not(:first-child) { margin-left:0; }
+  .game-arena-prism .arena-dialog { padding:15px; }
+}
+@media (max-width:400px) {
+  .game-arena-prism .opponent-seat { width:75px; }
+  .game-arena-prism .prism-seat-left { left:11%; }
+  .game-arena-prism .prism-seat-right { left:89%; }
+  .prism-opponent-label { gap:3px; }
+  .prism-opponent-label .prism-portrait { width:27px; }
+  .prism-opponent-info strong { font-size:10px; }
+  .prism-player-state { font-size:8px; }
+  .game-arena-prism .opponent-seat .ucard.sz-xs { --w:20px; }
+  .game-arena-prism .prism-opponent-card:not(:first-child) { margin-left:-9px; }
+  .prism-brand-mark { display:none; }
+  .prism-brand strong { font-size:19px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .game-arena-prism *, .game-arena-prism *::before,.game-arena-prism *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  .prism-card-flight,.prism-energy-wave { display:none; }
+  .prism-track-flow { animation:none !important; }
+  .prism-event-banner { animation:none; }
+  .game-arena-prism .arena-hand .ucard.playable:hover { transform:translateY(-7px); }
+}
+
+/* Far-side stations use horizontal portraits + cards on wide canvases. This
+   keeps the center unobstructed at 1364×674, unlike the previous tall seat box. */
+@media (min-width:768px) {
+  .game-arena-prism .prism-seat-far-left,
+  .game-arena-prism .prism-seat-far-center,
+  .game-arena-prism .prism-seat-far-right { width:clamp(166px,22vw,285px); }
+  .game-arena-prism .prism-seat-far-left { left:24%; top:4%; }
+  .game-arena-prism .prism-seat-far-right { left:76%; top:4%; }
+  .prism-seat-far-left .prism-opponent,.prism-seat-far-center .prism-opponent,.prism-seat-far-right .prism-opponent {
+    display:grid; grid-template-columns:minmax(98px,1fr) auto; gap:7px; align-items:center;
+  }
+  .prism-seat-far-left .prism-opponent-cards,.prism-seat-far-center .prism-opponent-cards,.prism-seat-far-right .prism-opponent-cards {
+    min-height:calc(clamp(24px,3vw,41px)*1.5 + 5px); width:max-content;
+  }
+  .game-arena-prism .prism-seat-far-left .ucard.sz-xs,.game-arena-prism .prism-seat-far-center .ucard.sz-xs,.game-arena-prism .prism-seat-far-right .ucard.sz-xs { --w:clamp(24px,3vw,41px); }
+  .prism-seat-far-left .prism-opponent-label .prism-portrait,.prism-seat-far-center .prism-opponent-label .prism-portrait,.prism-seat-far-right .prism-opponent-label .prism-portrait { width:clamp(31px,3.1vw,43px); }
+  .prism-seat-far-left .prism-opponent-label,.prism-seat-far-center .prism-opponent-label,.prism-seat-far-right .prism-opponent-label { gap:4px; padding:4px; }
+  .prism-seat-far-left .prism-opponent-count b,.prism-seat-far-center .prism-opponent-count b,.prism-seat-far-right .prism-opponent-count b { font-size:16px; }
+  .prism-seat-far-left .prism-opponent-info strong,.prism-seat-far-center .prism-opponent-info strong,.prism-seat-far-right .prism-opponent-info strong { font-size:12px; }
+  .prism-seat-far-left .prism-player-state,.prism-seat-far-center .prism-player-state,.prism-seat-far-right .prism-player-state { font-size:9px; }
+  .game-arena-prism .prism-seat-left,.game-arena-prism .prism-seat-right { top:54%; }
+  .game-arena-prism .game-center { top:60%; }
+  .prism-direction { top:59%; }
+}
+@media (max-width:767px) {
+  .game-arena-prism .game-center { top:62%; }
+  .prism-direction { top:59%; }
+}
+.arena-color-choice { font-size:20px; }
+
+.prism-result-portrait .prism-portrait { width:34px; }
