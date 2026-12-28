@@ -1,0 +1,58 @@
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** reduced motion spring physics
+**Source:** ux-guidelines.csv | **Found:** 5 results
+
+### Result 1
+- **Category:** Animation
+- **Issue:** Reduced Motion
+- **Platform:** All
+- **Description:** Respect user's motion preferences
+- **Do:** Check prefers-reduced-motion media query
+- **Don't:** Ignore accessibility motion settings
+- **Code Example Good:** @media (prefers-reduced-motion: reduce)
+- **Code Example Bad:** No motion query check
+- **Severity:** High
+
+### Result 2
+- **Category:** Maps
+- **Issue:** Map Camera Reduced Motion
+- **Platform:** Web
+- **Description:** Animated map camera moves such as flyTo tours, spinning globes and looping map animations can trigger vestibular symptoms
+- **Do:** Keep MapLibre and Mapbox camera moves non-essential so the library skips them under prefers-reduced-motion; check prefers-reduced-motion yourself for custom loops (globe spin, Leaflet flyTo, deck.gl or Cesium flights) and jump instead of fly; give continuous map animation a pause control
+- **Don't:** Mark decorative flights essential: true or start a requestAnimationFrame camera loop regardless of the motion setting
+- **Code Example Good:** if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(spinGlobe); map.flyTo({center, zoom})
+- **Code Example Bad:** map.flyTo({center, zoom, essential: true}); requestAnimationFrame(spinGlobe)
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Animation
+- **Issue:** Excessive Motion
+- **Platform:** All
+- **Description:** Too many animations cause distraction and motion sickness
+- **Do:** Animate 1-2 key elements per view maximum
+- **Don't:** Animate everything that moves
+- **Code Example Good:** Single hero animation
+- **Code Example Bad:** animate-bounce on 5+ elements
+- **Severity:** High
+
+### Result 4
+- **Category:** Accessibility
+- **Issue:** Motion Sensitivity
+- **Platform:** All
+- **Description:** Parallax/Scroll-jacking causes nausea
+- **Do:** Honor prefers-reduced-motion and present the final readable state without parallax or scroll-jacking
+- **Don't:** Force scroll effects
+- **Code Example Good:** @media (prefers-reduced-motion)
+- **Code Example Bad:** ScrollTrigger.create()
+- **Severity:** High
+
+### Result 5
+- **Category:** Animation
+- **Issue:** Duration Timing
+- **Platform:** All
+- **Description:** Motion duration depends on distance complexity platform and user context
+- **Do:** Use shared motion tokens and test that feedback stays responsive
+- **Don't:** Present 150-300ms or any cutoff as a universal requirement
+- **Code Example Good:** transition-colors duration-200
+- **Code Example Bad:** One duration copied to every transition
+- **Severity:** Medium

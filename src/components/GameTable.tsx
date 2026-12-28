@@ -1,8 +1,11 @@
 'use client';
+import type { CSSProperties } from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
-import { DirectionRing } from './DirectionRing';
-import { Avatar, Confirm, Modal, copyText } from './ui';
+import { ArenaIcon } from './ArenaScenery';
+import { PRISM_ENERGY, PrismScenery, PrismDirection, PrismPortrait, PrismFlight, prismSeats } from './PrismArena';
+import { Avatar, copyText } from './ui';
+import { ArenaDialog, ArenaConfirm } from './ArenaDialog';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { ActFn } from './RoomClient';
 import type { RoomView } from '@/lib/api-types';
@@ -34,7 +37,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [shake, setShake] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [showGameIntro, setShowGameIntro] = useState(false);
-  const [showFullscreenPrompt, setShowFullscreenPrompt] = useState(false);
   const previousGamePhase = useRef<string | null>(null);
   const previousGameRound = useRef(g.round);
   const lastEvent = useRef<number>(g.events.length ? g.events[g.events.length - 1].n : 0);
@@ -45,6 +47,32 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const skipNextHandAnimation = useRef(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [pendingCardId, setPendingCardId] = useState<number | null>(null);
+  const [flightEvent, setFlightEvent] = useState<GameEvent | null>(null);
+  const [pulse, setPulse] = useState('');
+  const arenaRef = useRef<HTMLElement>(null);
+  const handScroll = useRef<HTMLDivElement>(null);
+  const [handEdges,setHandEdges] = useState({left:false,right:false});
+  const flashTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const shakeTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>()=>{clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);},[]);
+
+  // A long hand remains a normal native scrolling region, not a compressed pile.
+  useEffect(()=>{
+    const el=handScroll.current;
+    if(!el)return;
+    const sync=()=>setHandEdges({left:el.scrollLeft>3,right:el.scrollLeft+el.clientWidth<el.scrollWidth-3});
+    sync();
+    el.addEventListener('scroll',sync,{passive:true});
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(sync):undefined;
+    observer?.observe(el);
+    if(el.firstElementChild)observer?.observe(el.firstElementChild);
+    return()=>{observer?.disconnect();el.removeEventListener('scroll',sync);};
+  },[me.hand.length]);
+  function scrollHand(direction:number) {
+    const el=handScroll.current;
+    if(el)el.scrollBy({left:direction*Math.max(116,el.clientWidth*.65),behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
 
   useEffect(() => {
     setMutedState(isMuted());
@@ -63,7 +91,6 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     const isRematch = previousPhase === 'over' || previousPhase === 'matchOver';
     if (g.phase === 'play' && (isFreshInitialStart || isNewRound || isRematch)) {
       setShowGameIntro(true);
-      if (!document.fullscreenElement) setShowFullscreenPrompt(true);
       previousGamePhase.current = g.phase;
       previousGameRound.current = g.round;
     }
@@ -85,7 +112,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     if (fresh.some((e) => e.type === 'swap' || e.type === 'rotate')) {
       skipNextHandAnimation.current = true;
     }
-    const timers: ReturnType<typeof setTimeout>[] = [];
+    let latestFlash: {text:string;kind:string}|null=null;
     for (const e of fresh) {
       switch (e.type) {
         case 'play': sfx.play(); break;
@@ -96,22 +123,24 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
         case 'eliminated': case 'left': sfx.out(); break;
         case 'win': sfx.win(); break;
       }
-      if (e.type === 'swap' || e.type === 'rotate') setFlash({ text: e.type === 'swap' ? '🔄 HANDS SWAPPED!' : '🔁 PASS YOUR HANDS!', kind: e.type });
+      if (e.type === 'swap' || e.type === 'rotate') latestFlash={ text: e.type === 'swap' ? 'Hands swapped' : 'Pass your hands', kind: e.type };
+      if(e.type==='reverse')latestFlash={text:'Direction reversed',kind:'reverse'};
+      if(e.type==='skip')latestFlash={text:'Turn skipped',kind:'skip'};
+      if(e.type==='uno')latestFlash={text:'UNO!',kind:'uno'};
       if (e.type === 'eliminated') {
-        setFlash({ text: '💀 ' + e.text, kind: 'out' });
+        latestFlash={text:e.text,kind:'out'};
         setShake(true);
-        timers.push(setTimeout(() => setShake(false), 600));
+        clearTimeout(shakeTimer.current);
+        shakeTimer.current=setTimeout(()=>setShake(false),400);
       }
-      if (e.type === 'roulette') setFlash({ text: '🎰 COLOR ROULETTE!', kind: 'roulette' });
-      if (e.type === 'caught') setFlash({ text: '📣 ' + e.text, kind: 'caught' });
+      if(e.type==='roulette')latestFlash={text:'Color roulette',kind:'roulette'};
+      if(e.type==='caught')latestFlash={text:'UNO caught!',kind:'caught'};
     }
-    const keep = fresh.filter((e) => e.type !== 'start' && e.type !== 'color');
-    if (keep.length) {
-      setToasts((t) => [...t, ...keep].slice(-4));
-      timers.push(setTimeout(() => setToasts((t) => t.filter((x) => !keep.includes(x))), 4200));
-    }
-    timers.push(setTimeout(() => setFlash(null), 1500));
-    return () => void 0;
+    const moved=[...fresh].reverse().find(e=>(e.type==='play'&&e.card||e.type==='draw')&&e.player);
+    if(moved){setFlightEvent(moved);setPulse(String(moved.n));}
+    if(latestFlash){setFlash(latestFlash);clearTimeout(flashTimer.current);flashTimer.current=setTimeout(()=>setFlash(null),1500);}
+    const keep=fresh.filter(e=>e.type!=='start'&&e.type!=='color');
+    if(keep.length){setToasts(keep.slice(-2));clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToasts([]),3400);}
   }, [g.events]);
 
   // your-turn ping + haptics
@@ -189,11 +218,11 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   const banner = (() => {
     if (over) return '';
-    if (g.phase === 'roulette') return me.mustChooseRouletteColor ? '🎰 Pick a colour — you’ll draw until it appears!' : `🎰 ${currentName} is spinning the roulette…`;
-    if (me.eliminated) return '💀 You’re out — spectating';
+    if (g.phase === 'roulette') return me.mustChooseRouletteColor ? 'Pick a colour — you’ll draw until it appears!' : `${currentName} is spinning the roulette…`;
+    if (me.eliminated) return 'You’re out — spectating';
     if (!myTurn) return `${currentName}’s turn`;
-    if (g.pending > 0) return `⚠️ Stack a +${g.pendingMin} or bigger, or draw ${g.pending}`;
-    return me.canDraw ? 'Your turn — nothing to play, draw!' : '✨ Your turn';
+    if (g.pending > 0) return `Stack a +${g.pendingMin} or bigger, or draw ${g.pending}`;
+    return me.canDraw ? 'Your turn — nothing to play, draw!' : 'Your turn';
   })();
 
   const fullscreen = () => {
@@ -203,179 +232,137 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     }
     const request = document.documentElement.requestFullscreen;
     if (request) {
-      void request.call(document.documentElement).then(() => setShowFullscreenPrompt(false)).catch(() => {
+      void request.call(document.documentElement).catch(() => {
         notify('Fullscreen is blocked by this browser. Use the browser menu or fullscreen control.');
-        setShowFullscreenPrompt(false);
       });
     } else {
       notify('Fullscreen is not supported here. You can still play in responsive mode.');
-      setShowFullscreenPrompt(false);
     }
   };
 
   const topColor = COLOR_HEX[g.color];
-  const dirIcon = g.dir === 1 ? '↻' : '↺';
-  const seatPositions = opponents.length === 1
-    ? ['seat-top-right']
-    : opponents.length === 2
-      ? ['seat-top-left', 'seat-top-right']
-      : opponents.length === 3
-        ? ['seat-top-left', 'seat-top-right', 'seat-bottom']
-        : opponents.length === 4
-          ? ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right']
-          : ['seat-top-left', 'seat-top-right', 'seat-left', 'seat-right', 'seat-bottom'];
+  const energy = g.pending ? '#ff7188' : PRISM_ENERGY[g.color];
+  const seatPositions = prismSeats(opponents.length);
+  const nickname = view.players.find(p => p.id === me.id)?.nickname ?? 'You';
+  const turnText=over?'Round finished':me.eliminated?'Spectating':myTurn?'Your turn':`${currentName || 'Opponent'}’s turn`;
 
   return (
-    <main className={`game-arena relative flex h-[100dvh] flex-col overflow-hidden ${shake ? 'animate-shake' : ''}`}>
-      {showFullscreenPrompt && !fs && (
-        <div className="fullscreen-prompt" role="dialog" aria-label="Enter fullscreen">
-          <div className="fullscreen-prompt-card">
-            <span className="text-2xl" aria-hidden="true">⛶</span>
-            <p className="mt-2 text-lg font-black">Ready to play?</p>
-            <p className="mt-1 text-sm text-white/70">Enter fullscreen for a more immersive table.</p>
-            <button className="btn btn-yellow mt-4 w-full" onClick={fullscreen}>Enter fullscreen</button>
-            <button className="mt-2 w-full rounded-xl px-3 py-2 text-sm text-white/60 hover:bg-white/10" onClick={() => setShowFullscreenPrompt(false)}>Continue without fullscreen</button>
-          </div>
-        </div>
-      )}
+    <main ref={arenaRef} className={`game-arena game-arena-prism ${shake ? 'prism-impact' : ''}`} data-turn={myTurn&&!over?'mine':'other'} style={{'--prism-energy':energy} as CSSProperties}>
+      <PrismScenery color={g.color} pending={g.pending} pulse={pulse}/>
       <div className={`game-start-intro ${showGameIntro ? 'is-visible' : ''}`} aria-hidden="true">
-        <span className="game-start-burst">✦</span>
-        <span className="game-start-title">GAME ON!</span>
-        <span className="game-start-subtitle">NO MERCY · LET'S PLAY</span>
+        <span className="game-start-title">GAME ON</span>
+        <span className="game-start-subtitle">ROUND {g.round}</span>
       </div>
-      {/* top bar */}
-      <header className="z-20 flex items-center justify-between gap-2 px-3 pt-2 sm:px-5">
-        <button className="rounded-full bg-black/40 px-3 py-1.5 font-mono text-sm font-bold tracking-widest text-uno-yellow" onClick={async () => notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed')} title="Copy invite link">
-          {view.code} <span className="text-white/50">⧉</span>
+      <header className="arena-hud">
+        <div className="prism-brand"><div className="prism-brand-mark" aria-hidden="true"><i/><i/><i/></div><div><strong>NO <em>MERCY</em></strong><span>Round {g.round}{g.settings.scoreTarget>0?` · ${g.settings.scoreTarget} pts`:''}</span></div></div>
+        <button className="arena-room-code" onClick={async () => notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed')} aria-label="Copy invite link">
+          <span className="prism-room-label">Room</span><b>{view.code}</b><ArenaIcon name="copy" size={16}/>
         </button>
-        <div className="flex items-center gap-1.5 text-sm text-white/60">
-          {g.settings.scoreTarget > 0 && <span className="hidden rounded-full bg-black/40 px-3 py-1.5 sm:inline">Round {g.round} · to {g.settings.scoreTarget}</span>}
-          <button className="rounded-full bg-black/40 px-3 py-1.5 hover:bg-black/60" onClick={() => setShowLog((v) => !v)} aria-label="Game log">📜</button>
-          <button className="rounded-full bg-black/40 px-3 py-1.5 hover:bg-black/60" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => { setMuted(!muted); setMutedState(!muted); sfx.click(); }}>{muted ? '🔇' : '🔊'}</button>
-          {canFs && <button className="hidden rounded-full bg-black/40 px-3 py-1.5 hover:bg-black/60 sm:block" aria-label="Fullscreen" onClick={fullscreen}>{fs ? '🗗' : '⛶'}</button>}
-          <button className="rounded-full bg-black/40 px-3 py-1.5 hover:bg-black/60" aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
+        <div className="arena-hud-tools">
+          <button className="arena-icon-button" onClick={() => setShowLog(v => !v)} aria-label="Game log" aria-expanded={showLog}><ArenaIcon name="log"/></button>
+          <button className="arena-icon-button" aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={!muted} onClick={() => {setMuted(!muted);setMutedState(!muted);sfx.click();}}><ArenaIcon name={muted?'muted':'volume'}/></button>
+          {canFs&&<button className="arena-icon-button" aria-label={fs?'Exit fullscreen':'Fullscreen'} title={fs?'Exit fullscreen':'Play in fullscreen'} onClick={fullscreen}><ArenaIcon name={fs?'collapse':'expand'}/></button>}
+          <button className="arena-icon-button" aria-label="Menu" onClick={()=>setMenu(true)}><ArenaIcon name="menu"/></button>
         </div>
       </header>
 
-      {/* opponents arranged around the arena */}
-      <section className="opponents-ring pointer-events-none absolute inset-0 z-10" aria-label="Opponents">
-        {opponents.map((p, i) => (
-          <div key={p.id} className={`opponent-seat ${seatPositions[i] ?? 'seat-top'}`}>
-            <Opponent p={p} showScore={g.settings.scoreTarget > 0} vulnerable={g.unoVuln === p.id} />
-          </div>
-        ))}
-      </section>
+      <section className="prism-stage" aria-label="Game arena">
+        <div className="prism-field">
+          <PrismDirection direction={g.dir}/>
+          <section className="opponents-ring" aria-label="Opponents" data-count={opponents.length}>
+            {opponents.map((p,i)=><div key={p.id} className={`opponent-seat prism-seat-${seatPositions[i]}`} data-prism-player={p.id}>
+              <Opponent p={p} showScore={g.settings.scoreTarget>0} vulnerable={g.unoVuln===p.id} portraitIndex={g.players.findIndex(player=>player.id===p.id)}/>
+            </div>)}
+          </section>
 
-      {/* table centre */}
-      <section className="game-center relative flex min-h-0 flex-1 items-center justify-center">
-        <div className="felt arena-table pointer-events-none absolute inset-x-0 top-1/2 mx-auto h-[min(60vh,420px)] w-[min(96vw,820px)] -translate-y-1/2 rounded-[50%]" />
-        <DirectionRing direction={g.dir} celebrating={showGameIntro} />
-        <div className="relative z-10 flex items-center gap-5 sm:gap-10">
-          {/* draw pile */}
-          <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
-            <UnoCard size="pile" className="absolute left-1.5 top-1.5 opacity-60" />
-            <UnoCard size="pile" className="absolute left-0.5 top-0.5 opacity-80" />
-            <UnoCard size="pile" className="relative" />
-            <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-white/55">{g.drawCount} left</span>
-            {me.canDraw && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-2.5 py-0.5 text-xs font-black text-black">{actionBusy && pendingAction === 'draw' ? 'DRAWING…' : g.pending > 0 ? `DRAW ${g.pending}` : 'DRAW'}</span>}
-          </button>
-
-          {/* discard pile */}
-          <div className="relative">
-            <div className="absolute -inset-3 rounded-2xl opacity-80 blur-xl transition-colors duration-500" style={{ background: topColor }} />
-            <UnoCard key={g.top.id} card={g.top} size="pile" className="relative animate-popIn" style={{ boxShadow: `0 0 0 4px ${topColor}, 0 12px 30px rgba(0,0,0,.6)` }} />
-            {g.pending > 0 && (
-              <div key={g.pending} className="absolute -right-4 -top-5 z-20 flex h-14 w-14 animate-popIn items-center justify-center rounded-full border-4 border-white bg-red-600 text-xl font-black shadow-xl sm:h-16 sm:w-16 sm:text-2xl" aria-label={`Penalty ${g.pending}`}>
-                +{g.pending}
+          <section className="game-center" aria-label="Draw and discard piles">
+            <div className="prism-pile-row">
+              <div className="prism-pile-group prism-stock-group">
+                <button className={`arena-draw-stack ${me.canDraw?'can-draw':''}`} onClick={draw} disabled={actionBusy||!me.canDraw} aria-busy={actionBusy&&pendingAction==='draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
+                  <div className="prism-deck-ground" aria-hidden="true"/>
+                  <div className="arena-pile-tilt draw-tilt">
+                    <span className="deck-edge" aria-hidden="true"/>
+                    <UnoCard size="pile" className="deck-card deck-card-under"/>
+                    <UnoCard size="pile" className="deck-card deck-card-middle"/>
+                    <UnoCard size="pile" className="deck-card deck-card-top"/>
+                  </div>
+                  {me.canDraw&&<span className="prism-draw-cta">{actionBusy&&pendingAction==='draw'?'Drawing…':g.pending>0?`Draw ${g.pending}`:'Draw'}</span>}
+                </button>
+                <div className="prism-pile-caption"><b>DRAW PILE</b><span>{g.drawCount} left</span></div>
               </div>
-            )}
-            <div className="absolute -bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black/55 px-3 py-0.5 text-xs font-bold uppercase tracking-wide">
-              <span className="inline-block h-3 w-3 rounded-full border border-white" style={{ background: topColor }} />
-              {g.color}
-              <span className="text-base leading-none text-white/80" title={g.dir === 1 ? 'Clockwise' : 'Counter-clockwise'}>{dirIcon}</span>
+
+              <div className="prism-pile-group prism-discard-group">
+                <div className="arena-discard-stack" style={{'--discard-accent':topColor} as CSSProperties}>
+                  <div className="prism-discard-ground" aria-hidden="true"/>
+                  <div className="arena-pile-tilt discard-tilt">
+                    <span className="prism-discard-edge" aria-hidden="true"/>
+                    <UnoCard key={g.top.id} card={g.top} size="pile" className="prism-discard-card"/>
+                  </div>
+                  {g.pending>0&&<div className="arena-penalty" aria-label={`Penalty ${g.pending}`}>+{g.pending}<small>STACK</small></div>}
+                </div>
+                <div className="prism-pile-caption"><b>DISCARD</b><span className="prism-match-color"><i style={{background:topColor}}/>{g.color}</span></div>
+              </div>
+            </div>
+            <div className="arena-direction-label"><ArenaIcon name="rotate" size={15}/>{g.dir===1?'Clockwise':'Counter-clockwise'}</div>
+            {flash&&<div key={flash.text} className={`prism-event-banner event-${flash.kind}`} role="status">{flash.text}</div>}
+          </section>
+          {toasts.length>0&&<div className="prism-event-feed" aria-hidden="true">{toasts.map(t=><div key={t.n}>{t.text}</div>)}</div>}
+        </div>
+
+        {/* Foreground layer: status and cards share the same continuous environment. */}
+        <section className="game-status arena-status" aria-label="Turn and game actions">
+          <div className={`arena-turn-indicator ${myTurn&&!over?'your-turn':''} ${g.pending?'has-penalty':''}`} aria-live="polite">
+            <span className="prism-turn-dot"><ArenaIcon name={g.pending>0?'warning':'bolt'} size={19}/></span>
+            <div><b>{turnText}</b><span>{actionBusy?(pendingAction==='draw'?'Drawing card…':pendingAction==='play'?'Playing card…':'Processing move…'):banner===turnText||!banner?(myTurn&&!over?'Choose a matching card':''):banner}</span></div>
+          </div>
+          {!me.eliminated&&me.hand.length<=2&&!over&&<button disabled={actionBusy} className={`prism-action ${me.hand.length===1?'prism-action-uno':'prism-action-secondary'}`} onClick={()=>act({type:'uno'})}>UNO!</button>}
+          {vulnerable&&vulnerable.id!==me.id&&!me.eliminated&&!over&&<button disabled={actionBusy} className="prism-action prism-action-catch" onClick={()=>act({type:'catch'})}>Catch {vulnerable.name}!</button>}
+          {isHost&&!over&&!myTurn&&view.idleMs>20_000&&<button disabled={actionBusy} className="prism-action prism-action-secondary" onClick={()=>act({type:'forceMove'})}>{view.currentConnected?`Nudge ${currentName}`:`${currentName} is offline — skip`}</button>}
+        </section>
+
+        <section className="player-hand arena-hand" aria-label="Your hand">
+          <div className={`prism-local-seat ${myTurn&&!over?'is-active':''}`} data-prism-player={me.id}>
+            <PrismPortrait name={nickname} index={myIdx}/>
+            <div className="prism-local-info"><b title={nickname}>{nickname} <small>YOU</small></b><span>{me.hand.length} card{me.hand.length===1?'':'s'} · {me.playable.length} playable</span>
+            {me.hand.length>=g.settings.mercyLimit-5&&!me.eliminated&&<span className="arena-mercy"><ArenaIcon name="warning" size={14}/>{g.settings.mercyLimit-me.hand.length} from knockout</span>}</div>
+          </div>
+          <div className="arena-hand-scroll" ref={handScroll}>
+            <div className="arena-hand-cards" data-fan={hand.length<=10?'true':'false'}>
+              {hand.map((c,i)=>{
+                const can=me.playable.includes(c.id);
+                const position=i-(hand.length-1)/2;
+                const angle=hand.length<=10?Math.max(-17,Math.min(17,position*4.4)):0;
+                return <UnoCard key={c.id} card={c} size="hand" playable={can&&!actionBusy&&!over} dim={myTurn&&!can&&!over} onClick={()=>onCard(c)}
+                  className={`${fresh.has(c.id)?'animate-dealIn':''} ${pendingCardId===c.id?'pending-play':''}`}
+                  style={{'--fan-angle':`${angle}deg`,'--fan-sink':`${Math.abs(angle)*.65}px`,zIndex:i} as CSSProperties}/>;
+              })}
+              {hand.length===0&&<div className="arena-hand-empty">No cards</div>}
             </div>
           </div>
-        </div>
-
-        {/* flash banner */}
-        {flash && (
-          <div key={flash.text} className={`pointer-events-none absolute inset-x-0 top-1/4 z-30 mx-auto w-fit max-w-[92vw] animate-popIn rounded-2xl px-6 py-3 text-center text-xl font-black shadow-2xl sm:text-3xl ${flash.kind === 'out' ? 'bg-red-700' : flash.kind === 'caught' ? 'bg-orange-600' : 'bg-indigo-600'}`}>
-            {flash.text}
+          <div className="prism-hand-controls">
+            {(handEdges.left||handEdges.right)&&<>
+              <button className="arena-icon-button" aria-label="Scroll hand left" disabled={!handEdges.left} onClick={()=>scrollHand(-1)}><ArenaIcon name="left"/></button>
+              <button className="arena-icon-button" aria-label="Scroll hand right" disabled={!handEdges.right} onClick={()=>scrollHand(1)}><ArenaIcon name="right"/></button>
+            </>}
           </div>
-        )}
-
-        {/* toasts */}
-        <div className="pointer-events-none absolute left-1/2 top-1 z-20 flex w-[88vw] max-w-sm -translate-x-1/2 flex-col items-center gap-1 max-sm:[&>div:not(:nth-last-child(-n+2))]:hidden sm:bottom-1 sm:left-5 sm:top-auto sm:w-auto sm:translate-x-0 sm:items-start">
-          {toasts.map((t) => (
-            <div key={t.n} className="animate-slideUp rounded-xl bg-black/65 px-3 py-1.5 text-xs text-white/90 sm:text-sm">{t.text}</div>
-          ))}
-        </div>
+        </section>
       </section>
-
-      {/* status + actions */}
-      <section className="game-status z-20 px-3 pb-1">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2">
-          <div className={`rounded-full px-4 py-1.5 text-sm font-extrabold sm:text-base ${myTurn && !over ? 'bg-white text-black animate-glow' : 'bg-black/50 text-white/80'}`} aria-live="polite">{actionBusy ? (pendingAction === 'draw' ? 'Drawing card…' : pendingAction === 'play' ? 'Playing card…' : 'Processing move…') : banner}</div>
-          {!me.eliminated && me.hand.length <= 2 && !over && (
-            <button className={`btn !px-5 !py-2 ${me.hand.length === 1 ? 'btn-yellow animate-glow' : 'btn-ghost'}`} onClick={() => act({ type: 'uno' })}>UNO!</button>
-          )}
-          {vulnerable && vulnerable.id !== me.id && !me.eliminated && !over && (
-            <button className="btn btn-primary animate-glow !px-5 !py-2" onClick={() => act({ type: 'catch' })}>📣 Catch {vulnerable.name}!</button>
-          )}
-          {isHost && !over && !myTurn && view.idleMs > 20_000 && (
-            <button className="btn btn-ghost !px-4 !py-2 text-sm" onClick={() => act({ type: 'forceMove' })}>
-              {view.currentConnected ? `Nudge ${currentName}` : `${currentName} is offline — skip`}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* my hand */}
-      <section className="player-hand relative z-20 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-5" aria-label="Your hand">
-        <div className="mb-1 flex items-center justify-center gap-2 text-xs text-white/60">
-          <Avatar id={me.id} name={view.players.find((p) => p.id === me.id)?.nickname ?? '?'} size={22} />
-          <span className="font-bold text-white/80">{view.players.find((p) => p.id === me.id)?.nickname}</span>
-          <span>· {me.hand.length} card{me.hand.length === 1 ? '' : 's'}</span>
-          {me.hand.length >= g.settings.mercyLimit - 5 && !me.eliminated && <span className="font-bold text-red-400">⚠ {g.settings.mercyLimit - me.hand.length} from knockout</span>}
-        </div>
-        <div className="overflow-x-auto overflow-y-visible pb-1 pt-4">
-          <div className="flex w-max min-w-full justify-center px-4">
-            {hand.map((c, i) => {
-              const can = me.playable.includes(c.id);
-              const n = hand.length;
-              const overlap = n <= 6 ? 0.12 : n <= 10 ? 0.38 : n <= 16 ? 0.52 : 0.62;
-              return (
-                <UnoCard
-                  key={c.id}
-                  card={c}
-                  size="hand"
-                  playable={can}
-                  dim={myTurn && !can && !over}
-                  onClick={() => onCard(c)}
-                  className={`${can ? '-translate-y-3' : ''} ${fresh.has(c.id) ? 'animate-dealIn' : ''} ${pendingCardId === c.id ? 'pending-play' : ''}`}
-                  style={{ marginLeft: i === 0 ? 0 : `calc(var(--w) * -${overlap})`, zIndex: i }}
-                />
-              );
-            })}
-            {hand.length === 0 && <div className="py-10 text-white/50">No cards</div>}
-          </div>
-        </div>
-      </section>
+      {flightEvent&&<PrismFlight key={flightEvent.n} event={flightEvent} root={arenaRef}/>}
 
       {/* ---- popups ---- */}
       {picker?.mode === 'color' && (
-        <Modal title="Choose a colour" onClose={() => setPicker(null)}>
+        <ArenaDialog title="Choose a colour" onClose={() => setPicker(null)}>
           <div className="mb-4 flex justify-center"><UnoCard card={picker.card} size="md" /></div>
           <div className="grid grid-cols-2 gap-3">
             {COLORS.map((c) => (
-              <button key={c} className="h-20 rounded-2xl border-4 border-white/80 text-lg font-black capitalize shadow-lg transition hover:scale-105 active:scale-95" style={{ background: COLOR_HEX[c], color: c === 'yellow' ? '#222' : '#fff' }} onClick={() => play(picker.card, { color: c })}>{c}</button>
+              <button key={c} className="arena-color-choice" style={{ background: COLOR_HEX[c], color: c === 'yellow' ? '#222' : '#fff' }} onClick={() => play(picker.card, { color: c })}>{c}</button>
             ))}
           </div>
-        </Modal>
+        </ArenaDialog>
       )}
       {picker?.mode === 'target' && (
-        <Modal title="Swap hands with…" onClose={() => setPicker(null)}>
-          <p className="mb-3 text-center text-sm text-white/60">Your 7 lets you trade your remaining {me.hand.length - 1} cards with anyone.</p>
+        <ArenaDialog title="Swap hands with…" onClose={() => setPicker(null)}>
+          <p className="arena-dialog-copy">Your 7 lets you trade your remaining {me.hand.length - 1} cards with anyone.</p>
           <div className="space-y-2">
             {opponents.filter((p) => !p.eliminated).map((p) => (
               <button key={p.id} className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left hover:bg-white/20" onClick={() => play(picker.card, { target: p.id })}>
@@ -385,34 +372,35 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
               </button>
             ))}
           </div>
-        </Modal>
+        </ArenaDialog>
       )}
       {me.mustChooseRouletteColor && (
-        <Modal title="🎰 Color Roulette!">
-          <p className="mb-4 text-center text-sm text-white/70">Name a colour. You’ll flip cards until it shows up — and keep them all.</p>
+        <ArenaDialog title="Color Roulette!">
+          <p className="arena-dialog-copy">Name a colour. You’ll flip cards until it shows up — and keep them all.</p>
           <div className="grid grid-cols-2 gap-3">
             {COLORS.map((c) => (
-              <button key={c} className="h-20 rounded-2xl border-4 border-white/80 text-lg font-black capitalize shadow-lg transition hover:scale-105 active:scale-95" style={{ background: COLOR_HEX[c], color: c === 'yellow' ? '#222' : '#fff' }} onClick={() => act({ type: 'roulette', color: c })}>{c}</button>
+              <button key={c} className="arena-color-choice" style={{ background: COLOR_HEX[c], color: c === 'yellow' ? '#222' : '#fff' }} onClick={() => act({ type: 'roulette', color: c })}>{c}</button>
             ))}
           </div>
-        </Modal>
+        </ArenaDialog>
       )}
 
       {menu && (
-        <Modal title="Menu" onClose={() => setMenu(false)}>
+        <ArenaDialog title="Menu" onClose={() => setMenu(false)}>
           <div className="space-y-2">
             <button className="btn btn-ghost w-full" onClick={async () => { setMenu(false); notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed'); }}>Copy invite link</button>
             {canFs && <button className="btn btn-ghost w-full" onClick={() => { fullscreen(); setMenu(false); }}>{fs ? 'Exit fullscreen' : 'Fullscreen'}</button>}
             {isHost && <button className="btn btn-ghost w-full" onClick={() => { setMenu(false); setConfirm('lobby'); }}>Restart / back to lobby</button>}
             <button className="btn btn-primary w-full" onClick={() => { setMenu(false); setConfirm('leave'); }}>Leave game</button>
           </div>
-        </Modal>
+        </ArenaDialog>
       )}
-      {confirm === 'leave' && <Confirm title="Leave the game?" text="You’ll be knocked out of this round and can’t rejoin it." confirmLabel="Leave" danger onCancel={() => setConfirm(null)} onConfirm={() => act({ type: 'leave' })} />}
-      {confirm === 'lobby' && <Confirm title="Restart game?" text="This ends the current round for everyone and returns the room to the lobby." confirmLabel="Back to lobby" danger onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act({ type: 'backToLobby' }); }} />}
+      {confirm === 'leave' && <ArenaConfirm title="Leave the game?" text="You’ll be knocked out of this round and can’t rejoin it." confirmLabel="Leave" onCancel={() => setConfirm(null)} onConfirm={() => act({ type: 'leave' })} />}
+      {confirm === 'lobby' && <ArenaConfirm title="Restart game?" text="This ends the current round for everyone and returns the room to the lobby." confirmLabel="Back to lobby" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act({ type: 'backToLobby' }); }} />}
 
       {showLog && (
-        <div className="absolute right-3 top-14 z-40 max-h-[55vh] w-72 overflow-y-auto rounded-2xl border border-white/10 bg-ink-900/95 p-3 text-xs shadow-2xl">
+        <div className="arena-log-panel" role="complementary" aria-label="Game events">
+          <div className="arena-log-heading"><b>Game log</b><button className="arena-icon-button" aria-label="Close game log" onClick={()=>setShowLog(false)}><ArenaIcon name="close"/></button></div>
           {[...g.events].reverse().map((e) => <p key={e.n} className="border-b border-white/5 py-1 text-white/80">{e.text}</p>)}
         </div>
       )}
@@ -422,39 +410,24 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   );
 }
 
-const Opponent = memo(function Opponent({ p, showScore, vulnerable }: { p: PublicPlayer; showScore: boolean; vulnerable: boolean }) {
-  const backs = Math.min(p.count, 5);
-  return (
-    <div className={`relative flex w-[5.2rem] flex-col items-center sm:w-28 ${p.eliminated ? 'opacity-40 grayscale' : ''}`}>
-      <div className={`opponent-portrait relative rounded-full ${p.isCurrent ? 'is-active animate-glow ring-4 ring-yellow-300' : ''}`}>
-        <Avatar id={p.id} name={p.name} size={48} />
-        {p.isCurrent && <><span className="absolute -right-3 -top-2 text-lg">▶</span><span className="opponent-bam">BAM!</span></>}
-        {p.eliminated && <span className="absolute inset-0 flex items-center justify-center text-2xl">💀</span>}
+const Opponent=memo(function Opponent({p,showScore,vulnerable,portraitIndex}:{p:PublicPlayer;showScore:boolean;vulnerable:boolean;portraitIndex:number}) {
+  const backs=Math.min(p.count,5);
+  return <div className={`opponent-player prism-opponent ${p.isCurrent?'seat-active':''} ${p.eliminated?'seat-out':''}`}>
+    <div className="prism-opponent-label">
+      <PrismPortrait name={p.name} index={portraitIndex}/>
+      <div className="prism-opponent-info">
+        <strong title={p.name}>{p.name}</strong>
+        <span className="prism-player-state">{p.eliminated?'OUT':p.isCurrent?'PLAYING':'WAITING'}</span>
+        {showScore&&<span className="prism-score">{p.score} pts</span>}
       </div>
-      <div className="mt-0.5 max-w-full truncate text-xs font-extrabold sm:text-sm">{p.name}</div>
-      <div className="mt-1.5 flex h-[3.1rem] items-center justify-center">
-        {!p.eliminated && Array.from({ length: backs }).map((_, i) => (
-          <UnoCard key={i} size="xs" className="!h-[2.9rem] !w-[1.95rem] shrink-0" style={{ marginLeft: i === 0 ? 0 : '-1.3rem', transform: `rotate(${(i - (backs - 1) / 2) * 6}deg)`, zIndex: i }} />
-        ))}
-      </div>
-      <div className="mt-0.5 flex items-center gap-1">
-        <span key={p.count} className={`min-w-[1.8rem] animate-popIn rounded-full px-2 py-0.5 text-center text-xs font-black ${p.count >= 20 ? 'bg-red-600' : p.count >= 12 ? 'bg-orange-500' : 'bg-white/15'}`}>{p.eliminated ? 'OUT' : p.count}</span>
-        {p.count === 1 && !p.eliminated && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${p.unoCalled ? 'bg-uno-yellow text-black' : vulnerable ? 'animate-pulse bg-red-600' : 'bg-uno-yellow text-black'}`}>UNO!</span>}
-        {showScore && <span className="rounded-full bg-black/40 px-1.5 py-0.5 text-[10px] font-bold">{p.score}pt</span>}
-      </div>
+      <div className="prism-opponent-count"><b>{p.count}</b><small>cards</small></div>
     </div>
-  );
-}, (prev, next) =>
-  prev.showScore === next.showScore &&
-  prev.vulnerable === next.vulnerable &&
-  prev.p.id === next.p.id &&
-  prev.p.name === next.p.name &&
-  prev.p.count === next.p.count &&
-  prev.p.eliminated === next.p.eliminated &&
-  prev.p.isCurrent === next.p.isCurrent &&
-  prev.p.unoCalled === next.p.unoCalled &&
-  prev.p.score === next.p.score
-);
+    <div className="prism-opponent-cards" aria-hidden="true">
+      {!p.eliminated&&Array.from({length:backs},(_,i)=><UnoCard key={i} size="xs" className="prism-opponent-card" style={{'--mini-angle':`${(i-(backs-1)/2)*8}deg`,'--mini-drop':`${Math.abs(i-(backs-1)/2)*1.9}px`,zIndex:i} as CSSProperties}/>)}
+    </div>
+    {p.count===1&&!p.eliminated&&<span className={`prism-uno-mark ${vulnerable&&!p.unoCalled?'uno-vulnerable':''}`}>UNO!</span>}
+  </div>;
+},(prev,next)=>prev.showScore===next.showScore&&prev.vulnerable===next.vulnerable&&prev.portraitIndex===next.portraitIndex&&prev.p.id===next.p.id&&prev.p.name===next.p.name&&prev.p.count===next.p.count&&prev.p.eliminated===next.p.eliminated&&prev.p.isCurrent===next.p.isCurrent&&prev.p.unoCalled===next.p.unoCalled&&prev.p.score===next.p.score);
 
 function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave: () => void }) {
   const g = view.game!;
@@ -463,7 +436,7 @@ function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave:
   const matchOver = g.phase === 'matchOver';
   const isHost = view.me.isHost;
   const confetti = useMemo(
-    () => Array.from({ length: 46 }, (_, i) => ({ i, left: (i * 53) % 100, delay: (i % 12) * 0.28, color: ['#e0302b', '#f2c20c', '#1f9d55', '#1f6fd1', '#fff'][i % 5], size: 6 + (i % 4) * 3 })),
+    () => Array.from({ length: 18 }, (_, i) => ({ i, left: (i * 53) % 100, delay: (i % 12) * 0.28, color: ['#e0302b', '#f2c20c', '#1f9d55', '#1f6fd1', '#fff'][i % 5], size: 6 + (i % 4) * 3 })),
     [],
   );
   const ranked = [...g.players].sort((a, b) => Number(b.id === g.winner) - Number(a.id === g.winner) || Number(a.eliminated) - Number(b.eliminated) || b.score - a.score || a.count - b.count);
@@ -471,19 +444,18 @@ function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave:
   useEffect(() => { if (iWon) sfx.win(); }, [iWon]);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
+    <ArenaDialog title={iWon ? "You win!" : `${winner?.name ?? "?"} wins!`} wide>
       {iWon && confetti.map((c) => <span key={c.i} className="pointer-events-none absolute top-0 animate-confetti rounded-sm" style={{ left: `${c.left}%`, animationDelay: `${c.delay}s`, background: c.color, width: c.size, height: c.size * 1.6 }} />)}
-      <div className="panel relative w-full max-w-md animate-popIn p-6 text-center">
-        <div className="text-6xl">{iWon ? '🏆' : '🎉'}</div>
-        <h2 className="mt-2 text-3xl font-black italic">{iWon ? 'YOU WIN!' : `${winner?.name ?? '?'} wins!`}</h2>
+      <div className="relative text-center">
+        <div className="arena-result-icon"><ArenaIcon name="trophy" size={42}/></div>
         <p className="mt-1 text-white/60">{matchOver ? `Match over — ${winner?.name} reached ${g.settings.scoreTarget} points!` : `+${g.roundPoints} points this round`}</p>
         <ul className="mt-4 space-y-1.5 text-left">
           {ranked.map((p, i) => (
             <li key={p.id} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${p.id === g.winner ? 'bg-uno-yellow/20 ring-1 ring-uno-yellow' : 'bg-white/5'}`}>
               <span className="w-5 text-center font-black text-white/50">{i + 1}</span>
-              <Avatar id={p.id} name={p.name} size={30} />
+              <span className="prism-result-portrait"><PrismPortrait name={p.name} index={g.players.findIndex(player=>player.id===p.id)}/></span>
               <span className="flex-1 truncate font-bold">{p.name}</span>
-              <span className="text-xs text-white/60">{p.eliminated ? '💀 knocked out' : p.id === g.winner ? '0 cards' : `${p.count} cards`}</span>
+              <span className="text-xs text-white/60">{p.eliminated ? 'Knocked out' : p.id === g.winner ? '0 cards' : `${p.count} cards`}</span>
               {g.settings.scoreTarget > 0 && <b className="w-14 text-right">{p.score}</b>}
               <span className="hidden text-[10px] text-white/40 sm:inline">{stat(p.id)?.wins ?? 0}W</span>
             </li>
@@ -501,6 +473,6 @@ function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave:
           <button className="btn btn-ghost w-full !py-2 text-sm text-white/60" onClick={onLeave}>Leave room</button>
         </div>
       </div>
-    </div>
+    </ArenaDialog>
   );
 }

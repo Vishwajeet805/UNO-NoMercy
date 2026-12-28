@@ -44,10 +44,11 @@ export function UnoCard({ card, size = 'md', playable, dim, onClick, className =
     <div
       role={interactive ? 'button' : undefined}
       tabIndex={interactive && playable ? 0 : undefined}
+      aria-disabled={interactive ? !playable : undefined}
       aria-label={label}
       title={title}
       onClick={interactive ? onClick : undefined}
-      onKeyDown={interactive ? (e) => (e.key === 'Enter' || e.key === ' ') && onClick?.() : undefined}
+      onKeyDown={interactive ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (playable && !e.repeat) onClick?.(); } } : undefined}
       className={`ucard sz-${size} c-${card.color ?? 'wild'} ${playable ? 'playable' : ''} ${dim ? 'dim' : ''} ${className}`}
       style={style}
     >

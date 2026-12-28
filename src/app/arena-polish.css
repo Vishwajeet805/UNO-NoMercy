@@ -1,0 +1,144 @@
+/* Original arena, material & lighting pass only. No sizing, seat or control restyle.
+   Source maps and the deterministic bake are documented in design-system/arena-polish. */
+.game-arena {
+  --material-card-stock: url('/materials/arena-polish/card-stock-lighting.svg');
+  --material-arena-felt: url('/materials/arena-polish/arena-felt-lighting.svg');
+  --key-light: rgba(222, 194, 255, .25);
+  --rim-highlight: rgba(218, 177, 255, .25);
+  --contact-shadow: rgba(5, 2, 11, .83);
+  --ambient-shadow: rgba(5, 2, 11, .48);
+  --arena-core: #32105d;
+  /* The same purple core, now with a single upper-left key and cooler fill. */
+  background:
+    radial-gradient(ellipse at 28% 8%, rgba(151, 85, 221, .22), transparent 48%),
+    radial-gradient(ellipse at 79% 44%, rgba(60, 73, 143, .13), transparent 45%),
+    radial-gradient(ellipse at 50% 45%, var(--arena-core) 0%, #21103c 35%, var(--arena-mid) 67%, var(--arena-edge) 100%);
+}
+.game-arena::before { opacity: .36; }
+.game-arena::after {
+  /* Existing halftone retained; subtle directional atmosphere confined to the background. */
+  background-image:
+    radial-gradient(ellipse at 25% 6%, rgba(203, 157, 255, .28), transparent 60%),
+    radial-gradient(rgba(220,190,255,.72) .8px, transparent .9px);
+  background-size: auto, 9px 9px;
+  opacity: .15;
+}
+.game-arena .felt.arena-table {
+  background:
+    radial-gradient(ellipse at 28% 12%, rgba(197, 143, 255, .15), transparent 58%),
+    var(--material-arena-felt) repeat,
+    radial-gradient(ellipse at 50% 45%, #5b3287 0%, #40235f 51%, #26133f 84%, #1b0d2b 100%);
+  background-size: auto, 128px 128px, auto;
+  border-color: rgba(211, 172, 255, .46);
+  box-shadow:
+    0 0 0 6px #170d25,
+    0 0 0 9px rgba(167,110,234,.25),
+    0 15px 0 10px rgba(8, 4, 14, .64),
+    0 24px 36px 5px rgba(5, 2, 11, .59),
+    inset 0 2px 3px var(--rim-highlight),
+    inset 0 -7px 15px var(--contact-shadow),
+    inset 0 0 38px rgba(9, 3, 19, .43),
+    0 0 48px rgba(166, 91, 255, .24);
+}
+/* Albedo, normals, roughness and AO are baked to a small transparent, seamless
+   texture. The original color and every existing card symbol stay intact. */
+.game-arena .ucard {
+  background-image: var(--material-card-stock), linear-gradient(145deg, rgba(255,255,255,.08), transparent 35%, rgba(5,2,11,.12));
+  background-size: 96px 96px, auto;
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.20),
+    0 3px 0 #a7a2ad,
+    1px 5px 2px rgba(10,4,20,.81),
+    3px 9px 14px rgba(5,2,11,.42),
+    inset 1px 1px 1px rgba(255,255,255,.27),
+    inset -1px -2px 2px rgba(0,0,0,.19);
+  transition: transform .18s cubic-bezier(.2,.75,.25,1), opacity .15s ease;
+}
+.game-arena .ucard:not(.c-wild):not(.back) .oval {
+  background-image: var(--material-card-stock);
+  background-size: 96px 96px;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.43), inset 0 -1px 2px rgba(12,7,20,.11);
+}
+.game-arena .ucard.back {
+  background-image:
+    var(--material-card-stock),
+    radial-gradient(ellipse at 26% 12%, rgba(222,191,255,.18), transparent 52%),
+    radial-gradient(circle at 50% 50%, #5a258c 0 38%, #25103e 72%, #09070f 100%);
+  background-size: 96px 96px, auto, auto;
+}
+.game-arena .ucard.back .oval {
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.26), inset 0 -3px 4px rgba(0,0,0,.30), 0 2px 2px rgba(9,4,17,.53);
+}
+.game-arena .opponent-seat .ucard {
+  /* Miniature face-down cards: same design, only the cheap short contact shadow. */
+  background-image: radial-gradient(circle at 50% 50%, #5a258c 0 38%, #25103e 72%, #09070f 100%);
+  box-shadow: 1px 2px 0 #8c7ca3, 2px 3px 4px rgba(5,2,11,.54);
+}
+.game-arena .opponent-seat .opponent-portrait {
+  box-shadow: 0 0 0 2px rgba(0,0,0,.74), 2px 5px 9px var(--contact-shadow), 0 0 12px rgba(164,104,230,.24);
+}
+.game-arena .opponent-seat .opponent-portrait.is-active {
+  box-shadow: 0 0 0 3px rgba(0,0,0,.78), 0 0 0 6px rgba(198,151,255,.48), 2px 6px 11px var(--contact-shadow), 0 0 15px rgba(185,125,255,.45);
+}
+.arena-draw-stack, .arena-discard-stack { isolation: isolate; }
+.arena-draw-stack::before, .arena-discard-stack::before {
+  /* Tight contact occlusion below the cards, plus their existing long soft shadow. */
+  content: ""; position: absolute; pointer-events: none; z-index: -1;
+  inset: 81% -5% -10%; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(7,2,13,.84) 0%, rgba(7,2,13,.32) 48%, transparent 75%);
+}
+.arena-discard-halo {
+  opacity: .24;
+  filter: none;
+  background: radial-gradient(ellipse, var(--discard-accent) 8%, transparent 72%) !important;
+}
+.game-arena .arena-discard-stack .ucard {
+  box-shadow: 0 0 0 2px var(--discard-accent), 0 3px 0 #a7a2ad, 2px 6px 3px var(--contact-shadow), 3px 10px 15px var(--ambient-shadow);
+}
+.game-arena .player-hand {
+  background:
+    radial-gradient(ellipse at 31% 0%, rgba(150,95,209,.12), transparent 58%),
+    linear-gradient(180deg, rgba(20,9,34,.45), rgba(5,4,12,.97) 35%);
+  box-shadow: 0 -12px 25px rgba(0,0,0,.32), inset 0 1px 0 rgba(206,168,255,.12);
+}
+/* Active card still lifts in the same place, but the focus outline and contact
+   shadow replace the expensive per-card filter. */
+.game-arena .ucard.playable {
+  box-shadow: 0 0 0 2px #fff, 0 0 12px rgba(190,143,255,.47), 0 3px 0 #a7a2ad, 2px 9px 12px var(--contact-shadow);
+}
+.game-arena .player-hand .ucard.playable { filter: none; }
+.game-arena .ucard.dim { filter: brightness(.69) saturate(.84); }
+.game-arena .ucard.pending-play {
+  animation: none;
+  filter: none;
+  box-shadow: 0 0 0 3px #fff, 0 0 14px rgba(190,143,255,.55), 2px 10px 14px var(--contact-shadow);
+}
+/* Short, bounded secondary motion; no independent per-card physics loop.
+   The independent translate/rotate properties layer over the existing lift. */
+.game-arena .ucard.animate-dealIn { animation: arena-card-settle 300ms cubic-bezier(.18,.76,.25,1) both; }
+@keyframes arena-card-settle {
+  0% { translate: 9px -18px; rotate: -5deg; opacity: .55; }
+  72% { translate: 0 1px; rotate: .5deg; opacity: 1; }
+  100% { translate: 0 0; rotate: 0deg; opacity: 1; }
+}
+.game-arena .a-ring .flow, .game-arena .a-ring .moving-arrow path { filter: none; }
+.game-arena .a-ring .moving-arrow path { stroke-width: 2; }
+.game-arena .a-ring.is-celebrating { animation: arena-ring-acknowledge 500ms ease-out both; }
+@keyframes arena-ring-acknowledge { 0%,100% { opacity: .78; } 40% { opacity: 1; } }
+.game-arena .static-direction-arrow { display: none; }
+.game-arena .ucard:focus-visible, .game-arena button:focus-visible {
+  outline: 3px solid #ffe45c; outline-offset: 3px;
+}
+.game-arena .ucard:focus-visible { z-index: 45 !important; }
+@media (max-width: 700px) {
+  .game-arena .felt.arena-table { box-shadow: 0 0 0 5px #170d25, 0 8px 0 7px rgba(8,4,14,.64), 0 12px 18px rgba(5,2,11,.5), inset 0 1px 2px var(--key-light), inset 0 -6px 12px var(--contact-shadow); }
+  .game-arena .ucard { box-shadow: 0 2px 0 #a7a2ad, 1px 4px 5px var(--contact-shadow); }
+  .game-arena .ucard.playable { box-shadow: 0 0 0 2px #fff, 0 4px 8px var(--contact-shadow); }
+  .game-arena .ucard.pending-play { box-shadow: 0 0 0 3px #fff, 0 6px 9px var(--contact-shadow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-arena .ucard.animate-dealIn, .game-arena .a-ring.is-celebrating { animation: none !important; }
+  .game-arena .a-ring .moving-arrow { display: none; }
+  .game-arena .a-ring .static-direction-arrow { display: block; }
+  .game-arena .game-start-intro.is-visible { opacity: 1; animation: none; }
+}

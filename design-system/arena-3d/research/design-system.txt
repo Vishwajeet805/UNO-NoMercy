@@ -1,0 +1,75 @@
+╔═════════════════════════════════════════════════════════════════════════════════════════╗
+║  TARGET: Arena 3D - RECOMMENDED DESIGN SYSTEM                                           ║
+╚═════════════════════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+├─── PATTERN ─────────────────────────────────────────────────────────────────────────────┤
+│  Name: Feature-Rich Showcase                                                            │
+│     Conversion: Clear feature hierarchy. One key message per card. Strong CTA           │
+│     repetition.                                                                         │
+│     CTA: Hero (sticky) + After features + Bottom                                        │
+│     Sections:                                                                           │
+│       1. Hero (value prop)                                                              │
+│       2. Feature grid/cards (4-6)                                                       │
+│       3. Use cases or benefits                                                          │
+│       4. Social proof or logos                                                          │
+│       5. CTA                                                                            │
+├─── STYLE ───────────────────────────────────────────────────────────────────────────────┤
+│  Name: 3D & Hyperrealism                                                                │
+│     Mode Support: Light conditional | Dark conditional                                  │
+│     Keywords: Depth, realistic textures, 3D models, spatial navigation, tactile,        │
+│     skeuomorphic elements, rich detail, immersive                                       │
+│     Best For: Gaming, product showcase, immersive experiences, high-end e-commerce,     │
+│     architectural viz, VR/AR                                                            │
+│     Performance: cost:high|drivers:animation,large-images | Accessibility:              │
+│     risk:high|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion          │
+├─── COLORS ──────────────────────────────────────────────────────────────────────────────┤
+│     Primary:           #15803D    (--color-primary)                                     │
+│     On Primary:        #FFFFFF    (--color-on-primary)                                  │
+│     Secondary:         #166534    (--color-secondary)                                   │
+│     On Secondary:      #FFFFFF    (--color-on-secondary)                                │
+│     Accent/CTA:        #D97706    (--color-accent)                                      │
+│     On Accent/CTA:     #000000    (--color-on-accent)                                   │
+│     Background:        #0F172A    (--color-background)                                  │
+│     Foreground:        #FFFFFF    (--color-foreground)                                  │
+│     Card:              #192134    (--color-card)                                        │
+│     Card Foreground:   #FFFFFF    (--color-card-foreground)                             │
+│     Muted:             #0F1F2B    (--color-muted)                                       │
+│     Muted Foreground:  #94A3B8    (--color-muted-foreground)                            │
+│     Border:            rgba(255,255,255,0.08) (--color-border)                          │
+│     Destructive:       #DC2626    (--color-destructive)                                 │
+│     On Destructive:    #FFFFFF    (--color-on-destructive)                              │
+│     Ring:              #15803D    (--color-ring)                                        │
+│     Notes: Felt green + gold on dark                                                    │
+├─── TYPOGRAPHY ──────────────────────────────────────────────────────────────────────────┤
+│  Orbitron / JetBrains Mono                                                              │
+│     Mood: cyberpunk, neon, glitch, hud, sci-fi, dark, matrix green, magenta,            │
+│     chamfered, tactical                                                                 │
+│     Best For: Gaming companion apps, fintech/crypto, data visualization, dark brand     │
+│     apps, cyberpunk narrative games                                                     │
+│     Google Fonts:                                                                       │
+│     https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Orbitr  │
+│     on:wght@700;900&display=swap                                                        │
+│     CSS Import: @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mon...  │
+├─── KEY EFFECTS ─────────────────────────────────────────────────────────────────────────┤
+│     WebGL/Three.js 3D, realistic shadows (layers), physics lighting, parallax (3-5      │
+│     layers), smooth 3D (300-400ms)                                                      │
+├─── AVOID ───────────────────────────────────────────────────────────────────────────────┤
+│     Complex shadows + 3D effects                                                        │
+├─── PRE-DELIVERY CHECKLIST ──────────────────────────────────────────────────────────────┤
+│     [ ] No emojis as icons (use SVG: Heroicons/Lucide)                                  │
+│     [ ] cursor-pointer on all clickable elements                                        │
+│     [ ] Hover states with smooth transitions (150-300ms)                                │
+│     [ ] Light mode: text contrast 4.5:1 minimum                                         │
+│     [ ] Focus states visible for keyboard nav                                           │
+│     [ ] prefers-reduced-motion respected                                                │
+│     [ ] Responsive: 375px, 768px, 1024px, 1440px                                        │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
+
+============================================================
+✅ Design system persisted to /workspace/scratch/f1ea58a8b930/UNO-NoMercy/design-system/arena-3d/
+   📄 /workspace/scratch/f1ea58a8b930/UNO-NoMercy/design-system/arena-3d/MASTER.md
+   📄 /workspace/scratch/f1ea58a8b930/UNO-NoMercy/design-system/arena-3d/pages/gameplay.md
+
+📖 Usage: When building a page, check /workspace/scratch/f1ea58a8b930/UNO-NoMercy/design-system/arena-3d/pages/[page].md first.
+   If it exists, its rules override MASTER.md. Otherwise, use MASTER.md.
+============================================================
