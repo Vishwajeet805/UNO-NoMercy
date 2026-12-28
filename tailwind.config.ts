@@ -5,8 +5,8 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        uno: { red: '#e0302b', yellow: '#f2c20c', green: '#1f9d55', blue: '#1f6fd1' },
-        ink: { 950: '#07070d', 900: '#0d0d18', 800: '#151526', 700: '#1f1f36', 600: '#2c2c4a' },
+        uno: { red: 'var(--red)', yellow: 'var(--yellow)', green: 'var(--green)', blue: 'var(--blue)' },
+        ink: { 950: 'var(--bg)', 900: '#111925', 800: 'var(--surface)', 700: 'var(--surface-raised)', 600: 'var(--border)' },
       },
       fontFamily: {
         display: ['"Arial Black"', 'Impact', 'system-ui', 'sans-serif'],

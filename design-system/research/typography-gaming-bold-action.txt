@@ -1,0 +1,39 @@
+## UI Pro Max Search Results
+**Domain:** typography | **Query:** gaming bold action
+**Source:** typography.csv | **Found:** 3 results
+
+### Result 1
+- **Font Pairing Name:** Gaming Bold
+- **Category:** Display + Sans
+- **Heading Font:** Russo One
+- **Body Font:** Chakra Petch
+- **Mood/Style Keywords:** gaming, bold, action, esports, competitive, energetic
+- **Best For:** Gaming, esports, action games, competitive sports, entertainment
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&family=Russo+One&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&family=Russo+One&display=swap');
+- **Tailwind Config:** fontFamily: { display: ['Russo One', 'sans-serif'], body: ['Chakra Petch', 'sans-serif'] }
+- **Notes:** Russo One for impact. Chakra Petch for techy body text.
+
+### Result 2
+- **Font Pairing Name:** Sports/Fitness
+- **Category:** Sans + Sans
+- **Heading Font:** Barlow Condensed
+- **Body Font:** Barlow
+- **Mood/Style Keywords:** sports, fitness, athletic, energetic, condensed, action
+- **Best For:** Sports, fitness, gyms, athletic brands, competition
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@300;400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@300;400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { display: ['Barlow Condensed', 'sans-serif'], body: ['Barlow', 'sans-serif'] }
+- **Notes:** Condensed for impact headlines. Regular Barlow for body.
+
+### Result 3
+- **Font Pairing Name:** Playful Creative
+- **Category:** Display + Sans
+- **Heading Font:** Fredoka
+- **Body Font:** Nunito
+- **Mood/Style Keywords:** playful, friendly, fun, creative, warm, approachable
+- **Best For:** Children's apps, educational, gaming, creative tools, entertainment
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@300;400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@300;400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { heading: ['Fredoka', 'sans-serif'], body: ['Nunito', 'sans-serif'] }
+- **Notes:** Rounded, friendly fonts perfect for playful UIs.

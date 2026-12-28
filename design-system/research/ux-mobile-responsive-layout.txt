@@ -1,0 +1,36 @@
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** mobile responsive layout
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Responsive
+- **Issue:** Mobile First
+- **Platform:** Web
+- **Description:** Design for mobile then enhance for larger
+- **Do:** Start with mobile styles then add breakpoints
+- **Don't:** Desktop-first causing mobile issues
+- **Code Example Good:** Default mobile + md: lg: xl:
+- **Code Example Bad:** Desktop default + max-width queries
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Responsive
+- **Issue:** Viewport Meta
+- **Platform:** Web
+- **Description:** Set viewport for mobile devices
+- **Do:** Use width=device-width initial-scale=1
+- **Don't:** Missing or incorrect viewport
+- **Code Example Good:** <meta name='viewport'...>
+- **Code Example Bad:** No viewport meta tag
+- **Severity:** High
+
+### Result 3
+- **Category:** Responsive
+- **Issue:** Table Handling
+- **Platform:** Web
+- **Description:** Tables can overflow on mobile
+- **Do:** Use horizontal scroll or card layout
+- **Don't:** Wide tables breaking layout
+- **Code Example Good:** overflow-x-auto wrapper
+- **Code Example Bad:** Table overflows viewport
+- **Severity:** Medium
