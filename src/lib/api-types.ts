@@ -29,6 +29,7 @@ export interface RoomView {
   players: LobbyPlayer[];
   me: { id: string; isHost: boolean };
   game: GameView | null;
+  gameId?: string; // stable public round identity, optional for older fixtures
   history: HistoryItem[];
   idleMs: number; // ms since the game last changed (lets the host nudge a stuck player)
   currentConnected: boolean;

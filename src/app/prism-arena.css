@@ -39,11 +39,9 @@
 .prism-energy-wave {
   position:absolute; left:50%; top:49%; width:36%; aspect-ratio:1.55; border-radius:42%; opacity:0;
   background:radial-gradient(ellipse,color-mix(in srgb,var(--scene-energy) 36%,transparent),transparent 66%);
-  animation:prism-wave .68s ease-out both;
+
 }
-@keyframes prism-wave { 0%{transform:translate(-50%,-50%) scale(.55);opacity:.8} 100%{transform:translate(-50%,-50%) scale(1.8);opacity:0} }
-.prism-impact .prism-environment { animation:prism-impact .35s ease-out; }
-@keyframes prism-impact { 0%,100%{transform:translateX(0) scale(1.02)} 30%{transform:translateX(-4px) scale(1.02)} 58%{transform:translateX(3px) scale(1.02)} }
+
 
 /* Minimal floating HUD: the scene continues behind it. */
 .game-arena-prism .arena-hud {
@@ -187,11 +185,10 @@
   font-size:clamp(16px,1.8vw,24px); font-weight:950; font-style:italic; text-align:center; line-height:1.13;
   color:#ffffff; border:2px solid var(--prism-energy); border-radius:8px;
   background:linear-gradient(145deg,#542a85,#1a0c36); box-shadow:0 4px 0 #100520,0 0 28px color-mix(in srgb,var(--prism-energy) 35%,transparent);
-  animation:prism-message .22s cubic-bezier(.2,.8,.3,1) both; pointer-events:none;
+  pointer-events:none;
 }
 .prism-event-banner.event-uno { color:#ffebaa; border-color:#ffdc85; }
 .prism-event-banner.event-out,.prism-event-banner.event-caught { border-color:#ff859b; }
-@keyframes prism-message { from{opacity:0;transform:translate(-50%,-90%) scale(.82)} to{opacity:1;transform:translate(-50%,-100%) scale(1)} }
 .prism-event-feed { position:absolute; z-index:3; bottom:7px; left:clamp(15px,3vw,48px); display:grid; gap:5px; max-width:min(23%,280px); pointer-events:none; }
 .prism-event-feed>div { color:#f2eaff; font-size:12px; font-weight:650; background:#140a2bde; border-left:2px solid #b694f1; border-radius:0 6px 6px 0; padding:6px 9px; box-shadow:0 4px 10px #0b04275c; overflow-wrap:anywhere; }
 
@@ -252,8 +249,7 @@
 @media (hover:hover) {
   .game-arena-prism .arena-hand .ucard.playable:hover { --lift:-16px; transform:translateY(var(--lift)) scale(1.035); z-index:49 !important; }
 }
-.game-arena-prism .arena-hand .ucard.animate-dealIn { animation:prism-deal .32s cubic-bezier(.2,.8,.35,1) both; }
-@keyframes prism-deal { from{transform:translate3d(22px,-24px,0) rotate(-8deg) scale(.88);opacity:.1} to{transform:translateY(var(--lift));opacity:1} }
+.game-arena-prism .arena-hand .ucard.animate-dealIn { animation:none; }
 .prism-hand-controls { display:flex; justify-content:flex-end; align-self:center; gap:6px; min-width:0; }
 .arena-hand-empty { padding:35px 10px; color:#f1e5ff; font-weight:750; text-align:center; }
 
@@ -276,15 +272,11 @@
 .game-arena-prism .arena-discard-stack .ucard { box-shadow:0 2px 0 #a69cbb,2px 5px 0 #817297,3px 10px 17px #090415db,0 0 14px color-mix(in srgb,var(--prism-energy) 44%,transparent); }
 
 /* Server-driven card transit. One overlay per fresh update, never captures input. */
-.prism-card-flight { position:absolute; z-index:19; left:var(--flight-x); top:var(--flight-y); pointer-events:none; transform-origin:center; animation:prism-card-flight .53s cubic-bezier(.2,.72,.22,1) both; }
-@keyframes prism-card-flight {
-  0%{transform:translate(-50%,-50%) translate3d(0,0,0) rotate(-13deg) scale(var(--flight-from));opacity:0}
-  18%{opacity:1}
-  83%{transform:translate(-50%,-50%) translate3d(var(--flight-dx),var(--flight-dy),0) rotate(5deg) scale(var(--flight-to));opacity:1}
-  100%{transform:translate(-50%,-50%) translate3d(var(--flight-dx),var(--flight-dy),0) rotate(5deg) scale(var(--flight-to));opacity:0}
-}
+.prism-card-flight { position:absolute; z-index:19; left:var(--flight-x); top:var(--flight-y); pointer-events:none; transform-origin:center; transform:translate(-50%,-50%); opacity:0; }
 
 /* Round start, dialogs and event log keep the same new visual language. */
+.game-arena-prism .game-start-intro.is-visible { animation:none; opacity:1; }
+.game-arena-prism .game-start-intro.is-visible .game-start-title { animation:none; }
 .game-arena-prism .game-start-intro { background:radial-gradient(ellipse at center,#31145aaf,transparent 62%); z-index:28; }
 .game-arena-prism .game-start-title { font-size:clamp(42px,7vw,96px); font-style:italic; color:#fff3ca; padding:.08em .2em; border:none; border-radius:0; background:none; text-shadow:0 5px 0 #602d83,0 9px 21px #0a021f,0 0 35px #e2b0ffb5; box-shadow:none; }
 .game-arena-prism .game-start-subtitle { color:#fff; background:#2d184eee; border-color:#d7b5ff; border-radius:6px; letter-spacing:.15em; }
