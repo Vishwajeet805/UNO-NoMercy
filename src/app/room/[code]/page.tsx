@@ -5,5 +5,5 @@ export const metadata: Metadata = { title: 'UNO No Mercy — Room' };
 
 export default async function RoomPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  return <RoomClient code={code.trim().toUpperCase().slice(0, 12)} />;
+  return <RoomClient key={code.trim().toUpperCase()} code={code.trim().toUpperCase().slice(0, 12)} />;
 }
