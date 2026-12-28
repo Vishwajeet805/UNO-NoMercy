@@ -1,0 +1,33 @@
+## UI Pro Max Search Results
+**Domain:** landing | **Query:** feature rich showcase
+**Source:** landing.csv | **Found:** 3 results
+
+### Result 1
+- **Pattern ID:** feature-rich-showcase
+- **Pattern Name:** Feature-Rich Showcase
+- **Aliases:** Feature-Rich + Data|Showcase + Feature-Rich
+- **Keywords:** feature-rich, feature-rich showcase, features, showcase, product showcase
+- **Section Order:** Hero (value prop) > Feature grid/cards (4-6) > Use cases or benefits > Social proof or logos > CTA
+- **Primary CTA Placement:** Hero (sticky) + After features + Bottom
+- **Color Strategy:** Brand primary + card bg #FAFAFA. Feature icons accent. CTA contrasting.
+- **Conversion Optimization:** Clear feature hierarchy. One key message per card. Strong CTA repetition.
+
+### Result 2
+- **Pattern ID:** product-demo-features
+- **Pattern Name:** Product Demo + Features
+- **Aliases:** Conversion-Optimized + Demo|Feature-Rich Showcase + Demo|Feature-Rich Showcase + Interactive Demo|Interactive Demo + Feature-Rich|Interactive Demo + Minimal|Interactive Product Demo|Interactive Product Demo + Minimal|Interactive Product Demo + Social Proof|Interactive Product Demo + Storytelling|Min...
+- **Keywords:** demo, product-demo, features, showcase, interactive, interactive-product-demo, interactive product demo
+- **Section Order:** Hero > Product video/mockup (center) > Feature breakdown per section > Comparison (optional) > CTA
+- **Primary CTA Placement:** Video center + CTA right/bottom
+- **Color Strategy:** Video surround: Brand color overlay. Features: Icon color #0080FF. Text: Dark #222
+- **Conversion Optimization:** Use an interactive demo only when it explains value better than static media. Provide captions, transcript, visible play/pause controls, and a non-video fallback; do not autoplay under reduced motion. Pause media when offscreen or hidden and keep the final product state available as static content.
+
+### Result 3
+- **Pattern ID:** bento-grid-showcase
+- **Pattern Name:** Bento Grid Showcase
+- **Aliases:**
+- **Keywords:** bento, grid, features, modular, apple-style, showcase, feature-rich showcase
+- **Section Order:** Hero > Bento Grid (Key Features) > Detail Cards > Tech Specs > CTA
+- **Primary CTA Placement:** Floating Action Button or Bottom of Grid
+- **Color Strategy:** Card backgrounds: #F5F5F7 or Glass. Icons: Vibrant brand colors. Text: Dark.
+- **Conversion Optimization:** Scannable value props. High information density without clutter. Mobile stack. Keep cards usable without hover and suppress tilt/stagger/video motion under reduced motion. Pause card media offscreen/hidden and render cards in their final readable state under reduced motion.

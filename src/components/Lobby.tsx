@@ -1,13 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Logo } from './Logo';
+import { Icon } from './Icon';
 import { Avatar, Confirm, copyText } from './ui';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
 import type { ActFn } from './RoomClient';
 import type { RoomView } from '@/lib/api-types';
 import type { Settings } from '@/lib/engine/types';
 
-export function Lobby({ view, act, notify }: { view: RoomView; act: ActFn; notify: (m: string) => void }) {
+export function Lobby({ view, act, notify, pendingAction }: { view: RoomView; act: ActFn; notify: (m: string) => void; pendingAction?: string | null }) {
   const [origin, setOrigin] = useState('');
   const [muted, setMutedState] = useState(false);
   const [confirm, setConfirm] = useState<null | 'leave' | 'close'>(null);
@@ -25,51 +26,41 @@ export function Lobby({ view, act, notify }: { view: RoomView; act: ActFn; notif
     sfx.click();
     notify((await copyText(text)) ? `${what} copied!` : 'Copy failed — select and copy manually.');
   };
-  const wa = `https://wa.me/?text=${encodeURIComponent(`Join my UNO No Mercy game! 🔥\n${link}\n(Room code: ${view.code})`)}`;
+  const wa = `https://wa.me/?text=${encodeURIComponent(`Join my UNO No Mercy game!\n${link}\n(Room code: ${view.code})`)}`;
   const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
   const set = (patch: Partial<Settings>) => act({ type: 'settings', settings: patch });
   const S = view.settings;
+  const busy = !!pendingAction;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-16 pt-6">
-      <header className="flex items-center justify-between">
-        <Logo size="sm" />
-        <div className="flex gap-2">
-          <button className="btn btn-ghost !px-3 !py-2" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => { setMuted(!muted); setMutedState(!muted); sfx.click(); }}>{muted ? '🔇' : '🔊'}</button>
-          <button className="btn btn-ghost !py-2" onClick={() => setConfirm('leave')}>Leave</button>
+    <main className="lobby-shell" id="main-content">
+      <header className="site-header lobby-header">
+        <Logo size="sm"/>
+        <div className="flex items-center gap-2">
+          <button className="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={!muted} onClick={() => { setMuted(!muted);setMutedState(!muted);sfx.click(); }}><Icon name={muted?'muted':'volume'}/></button>
+          <button className="btn btn-ghost" onClick={() => setConfirm('leave')}><Icon name="back" size={17}/> Leave</button>
         </div>
       </header>
-
-      <section className="panel mt-6 p-5 text-center sm:p-7">
-        <p className="text-xs font-bold uppercase tracking-[.25em] text-white/50">Room code</p>
-        <button className="mt-1 font-mono text-5xl font-black tracking-[.3em] text-uno-yellow sm:text-6xl" onClick={() => copy(view.code, 'Room code')} aria-label="Copy room code">
-          {view.code}
-        </button>
-        <div className="mx-auto mt-4 flex max-w-xl items-center gap-2 rounded-2xl border border-white/10 bg-black/30 p-2">
-          <input readOnly value={link} className="min-w-0 flex-1 bg-transparent px-2 text-sm text-white/80 outline-none" onFocus={(e) => e.currentTarget.select()} aria-label="Invitation link" />
-          <button className="btn btn-yellow !px-4 !py-2 text-sm" onClick={() => copy(link, 'Invitation link')}>Copy link</button>
-        </div>
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
-          <a className="btn btn-green !py-2.5" href={wa} target="_blank" rel="noopener noreferrer" onClick={() => sfx.click()}>
-            <span aria-hidden>💬</span> Share on WhatsApp
-          </a>
-          <button className="btn btn-ghost !py-2.5" onClick={() => copy(view.code, 'Room code')}>Copy code</button>
-          {canShare && (
-            <button className="btn btn-ghost !py-2.5" onClick={() => navigator.share({ title: 'UNO No Mercy', text: 'Join my UNO No Mercy game!', url: link }).catch(() => {})}>Share…</button>
-          )}
+      <div className="lobby-intro"><div><p className="eyebrow"><span className="status-dot"/> PRIVATE ROOM</p><h1>Gather your crew.</h1><p className="muted">Invite friends, choose your rules, and get ready to play.</p></div><span className="room-count"><Icon name="users"/> {view.players.length}/6 seats</span></div>
+      <section className="invite-panel">
+        <div className="invite-code"><span className="eyebrow">Room code</span><button className="room-code" onClick={()=>copy(view.code,'Room code')} aria-label="Copy room code">{view.code}<Icon name="copy" size={22}/></button><p className="muted text-sm">Share this code with your friends.</p></div>
+        <div className="invite-tools">
+          <label htmlFor="invite-link" className="field-label">Invitation link</label>
+          <div className="invite-link"><input id="invite-link" readOnly value={link} className="input" onFocus={e=>e.currentTarget.select()} aria-label="Invitation link"/><button className="btn btn-primary" onClick={()=>copy(link,'Invitation link')}><Icon name="copy" size={18}/> Copy link</button></div>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <a className="btn btn-ghost" href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>sfx.click()}><Icon name="share" size={18}/> WhatsApp</a>
+            <button className="btn btn-ghost" onClick={()=>copy(view.code,'Room code')}>Copy code</button>
+            {canShare&&<button className="btn btn-ghost" onClick={()=>navigator.share({title:'UNO No Mercy',text:'Join my game!',url:link}).catch(()=>{})}><Icon name="share" size={18}/> Share…</button>}
+          </div>
         </div>
       </section>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <section className="panel p-5">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold">Players <span className="text-white/50">({view.players.length}/6)</span></h2>
-            <span className="text-sm text-white/55">{readyCount}/{view.players.length} ready</span>
-          </div>
-          <ul className="space-y-2">
+      <div className="lobby-grid">
+        <section className="panel lobby-players">
+          <div className="panel-title"><h2><Icon name="users"/> Players <span className="muted">({view.players.length}/6)</span></h2><span className="readiness" role="status">{readyCount}/{view.players.length} ready</span></div>
+          <ul className="player-list">
             {view.players.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-white/5 px-3 py-2.5 animate-slideUp">
+              <li key={p.id} className="player-row">
                 <Avatar id={p.id} name={p.nickname} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -77,60 +68,61 @@ export function Lobby({ view, act, notify }: { view: RoomView; act: ActFn; notif
                     {p.id === view.me.id && <span className="rounded-full bg-white/15 px-2 text-[10px] font-bold uppercase">you</span>}
                     {p.isHost && <span className="rounded-full bg-uno-yellow px-2 text-[10px] font-black uppercase text-black">host</span>}
                   </div>
-                  <div className="text-xs text-white/50">
+                  <div className="text-xs text-muted">
                     {p.games > 0 ? `${p.wins} win${p.wins === 1 ? '' : 's'} · ${p.games} game${p.games === 1 ? '' : 's'}` : 'new player'}
                     {!p.connected && <span className="ml-2 text-yellow-400">● offline</span>}
                   </div>
                 </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${p.ready || p.isHost ? 'bg-uno-green text-white' : 'bg-white/10 text-white/50'}`}>
+                <span className={`state-pill ${p.ready || p.isHost ? 'is-ready' : ''}`}>
                   {p.isHost ? 'HOST' : p.ready ? 'READY' : 'NOT READY'}
                 </span>
                 {isHost && p.id !== view.me.id && (
-                  <button className="rounded-lg px-2 py-1 text-white/40 hover:bg-red-500/20 hover:text-red-400" aria-label={`Remove ${p.nickname}`} onClick={() => act({ type: 'kick', playerId: p.id })}>✕</button>
+                  <button className="icon-btn" disabled={busy} aria-label={`Remove ${p.nickname}`} onClick={() => act({ type: 'kick', playerId: p.id })}><Icon name="close" size={18}/></button>
                 )}
               </li>
             ))}
+          {Array.from({length:6-view.players.length},(_,i)=><li key={`empty-${i}`} className="player-row empty-seat"><span className="empty-avatar"><Icon name="plus" size={20}/></span><span>Open seat</span><span className="ml-auto muted text-sm">Invite a friend</span></li>)}
           </ul>
 
           <div className="mt-5 space-y-3">
             {isHost ? (
               <>
-                <button className="btn btn-primary w-full text-lg" disabled={!canStart} onClick={() => act({ type: 'start' })}>
-                  {canStart ? (readyCount < view.players.length ? 'Start Game (not everyone is ready)' : 'Start Game') : 'Waiting for at least 1 more player…'}
+                <button className="btn btn-primary w-full text-lg" disabled={!canStart || busy} aria-busy={pendingAction==='start'} onClick={() => act({ type: 'start' })}>
+                  {pendingAction==='start'?'Starting…':canStart ? (readyCount < view.players.length ? 'Start Game (not everyone is ready)' : 'Start Game') : 'Waiting for at least 1 more player…'}
                 </button>
                 <button className="btn btn-ghost w-full !py-2 text-sm text-red-300" onClick={() => setConfirm('close')}>Close room</button>
               </>
             ) : (
               <>
-                <button className={`btn w-full text-lg ${me?.ready ? 'btn-ghost' : 'btn-green'}`} onClick={() => act({ type: 'ready', ready: !me?.ready })}>
-                  {me?.ready ? '✓ Ready — tap to cancel' : "I'm ready!"}
+                <button className={`btn w-full text-lg ${me?.ready ? 'btn-ghost' : 'btn-green'}`} disabled={busy} aria-pressed={!!me?.ready} onClick={() => act({ type: 'ready', ready: !me?.ready })}>
+                  {me?.ready ? 'Ready — tap to cancel' : "I'm ready!"}
                 </button>
-                <p className="text-center text-sm text-white/55">Waiting for the host to start the game…</p>
+                <p className="text-center text-sm text-muted">Waiting for the host to start the game…</p>
               </>
             )}
           </div>
         </section>
 
         <div className="space-y-6">
-          <section className="panel p-5">
-            <h2 className="mb-1 text-lg font-extrabold">Game settings {!isHost && <span className="text-xs font-normal text-white/50">(host only)</span>}</h2>
-            <p className="mb-3 text-xs text-white/50">Defaults follow the official rules.</p>
+          <section className="panel settings-panel">
+            <h2 className="panel-heading"><Icon name="settings"/> Game settings {!isHost && <span className="text-xs font-normal text-muted">(host only)</span>}</h2>
+            <p className="mb-3 text-xs text-muted">Defaults follow the official rules.</p>
             <div className="space-y-3 text-sm">
-              <Toggle label="7 swaps hands · 0 passes hands" hint="Official No Mercy rule" value={S.sevenZero} disabled={!isHost} onChange={(v) => set({ sevenZero: v })} />
-              <Toggle label="Stack draw cards" hint="Equal or higher penalty stacks" value={S.stacking} disabled={!isHost} onChange={(v) => set({ stacking: v })} />
-              <Select label="Mercy limit (knocked out at)" value={S.mercyLimit} disabled={!isHost} options={[[15, '15 cards'], [20, '20 cards'], [25, '25 cards (official)'], [30, '30 cards'], [35, '35 cards']]} onChange={(v) => set({ mercyLimit: v })} />
-              <Select label="Starting hand" value={S.handSize} disabled={!isHost} options={[[5, '5 cards'], [7, '7 cards (official)'], [10, '10 cards']]} onChange={(v) => set({ handSize: v })} />
-              <Select label="Missed-UNO penalty" value={S.unoPenalty} disabled={!isHost} options={[[0, 'None'], [2, 'Draw 2 (official)'], [4, 'Draw 4']]} onChange={(v) => set({ unoPenalty: v })} />
-              <Select label="Scoring" value={S.scoreTarget} disabled={!isHost} options={[[0, 'Single round'], [500, 'First to 500 points'], [1000, 'First to 1000 (official)']]} onChange={(v) => set({ scoreTarget: v })} />
+              <Toggle label="7 swaps hands · 0 passes hands" hint="Official No Mercy rule" value={S.sevenZero} disabled={!isHost || busy} onChange={(v) => set({ sevenZero: v })} />
+              <Toggle label="Stack draw cards" hint="Equal or higher penalty stacks" value={S.stacking} disabled={!isHost || busy} onChange={(v) => set({ stacking: v })} />
+              <Select label="Mercy limit (knocked out at)" value={S.mercyLimit} disabled={!isHost || busy} options={[[15, '15 cards'], [20, '20 cards'], [25, '25 cards (official)'], [30, '30 cards'], [35, '35 cards']]} onChange={(v) => set({ mercyLimit: v })} />
+              <Select label="Starting hand" value={S.handSize} disabled={!isHost || busy} options={[[5, '5 cards'], [7, '7 cards (official)'], [10, '10 cards']]} onChange={(v) => set({ handSize: v })} />
+              <Select label="Missed-UNO penalty" value={S.unoPenalty} disabled={!isHost || busy} options={[[0, 'None'], [2, 'Draw 2 (official)'], [4, 'Draw 4']]} onChange={(v) => set({ unoPenalty: v })} />
+              <Select label="Scoring" value={S.scoreTarget} disabled={!isHost || busy} options={[[0, 'Single round'], [500, 'First to 500 points'], [1000, 'First to 1000 (official)']]} onChange={(v) => set({ scoreTarget: v })} />
             </div>
           </section>
 
           {(view.history.length > 0 || view.players.some((p) => p.games > 0)) && (
-            <section className="panel p-5">
-              <h2 className="mb-3 text-lg font-extrabold">Room stats</h2>
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase text-white/45">
-                  <tr><th className="pb-1">Player</th><th>Wins</th><th>Games</th><th>Pts</th><th title="Times knocked out">💀</th></tr>
+            <section className="panel settings-panel">
+              <h2 className="panel-heading"><Icon name="trophy"/> Room stats</h2>
+              <div className="stats-scroll"><table className="stats-table">
+                <thead className="text-left text-xs uppercase text-muted">
+                  <tr><th className="pb-1">Player</th><th>Wins</th><th>Games</th><th>Pts</th><th title="Times knocked out">KO</th></tr>
                 </thead>
                 <tbody>
                   {[...view.players].sort((a, b) => b.wins - a.wins || b.points - a.points).map((p) => (
@@ -139,9 +131,9 @@ export function Lobby({ view, act, notify }: { view: RoomView; act: ActFn; notif
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
               {view.history.length > 0 && (
-                <p className="mt-3 text-xs text-white/50">Last round: <b className="text-white/80">{view.history[0].winner}</b> won (+{view.history[0].points} pts)</p>
+                <p className="mt-3 text-xs text-muted">Last round: <b className="text-white/80">{view.history[0].winner}</b> won (+{view.history[0].points} pts)</p>
               )}
             </section>
           )}
@@ -159,10 +151,10 @@ function Toggle({ label, hint, value, disabled, onChange }: { label: string; hin
     <div className="flex items-center justify-between gap-3">
       <div>
         <div className="font-semibold">{label}</div>
-        {hint && <div className="text-xs text-white/45">{hint}</div>}
+        {hint && <div className="text-xs text-muted">{hint}</div>}
       </div>
-      <button role="switch" aria-checked={value} aria-label={label} disabled={disabled} onClick={() => onChange(!value)} className={`relative h-7 w-12 flex-none rounded-full transition ${value ? 'bg-uno-green' : 'bg-white/20'} ${disabled ? 'opacity-60' : ''}`}>
-        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${value ? 'left-[22px]' : 'left-0.5'}`} />
+      <button role="switch" aria-checked={value} aria-label={label} disabled={disabled} onClick={() => onChange(!value)} className={`switch ${value ? 'switch-on' : ''}`}>
+        <span className="switch-thumb" />
       </button>
     </div>
   );
@@ -172,7 +164,7 @@ function Select({ label, value, options, disabled, onChange }: { label: string; 
   return (
     <label className="flex items-center justify-between gap-3">
       <span className="font-semibold">{label}</span>
-      <select disabled={disabled} value={value} onChange={(e) => onChange(Number(e.target.value))} className="rounded-xl border border-white/15 bg-ink-800 px-2 py-1.5 text-sm disabled:opacity-60">
+      <select disabled={disabled} value={value} onChange={(e) => onChange(Number(e.target.value))} className="select">
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>

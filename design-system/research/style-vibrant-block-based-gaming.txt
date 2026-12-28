@@ -1,0 +1,27 @@
+## UI Pro Max Search Results
+**Domain:** style | **Query:** vibrant block based gaming
+**Source:** styles.csv | **Found:** 1 results
+
+### Result 1
+- **Style ID:** vibrant-and-block-based
+- **Style Category:** Vibrant & Block-based
+- **Aliases:** Vibrant & Block
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Bold, energetic, playful, block layout, geometric shapes, high color contrast, duotone, modern, energetic
+- **Primary Colors:** Neon Green #39FF14, Electric Purple #BF00FF, Vivid Pink #FF1493, Bright Cyan #00FFFF, Sunburst #FFAA00
+- **Effects & Animation:** Large sections (48px+ gaps), animated patterns, bold hover (color shift), scroll-snap, large type (32px+), 200-300ms
+- **Best For:** Startups, creative agencies, gaming, social media, youth-focused, entertainment, consumer
+- **Light Mode ✓:** supported
+- **Dark Mode ✓:** supported
+- **Performance:** cost:low|drivers:none
+- **Accessibility:** risk:conditional|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** tailwind|chakra|styled-components
+- **Complexity:** Medium
+- **AI Prompt Keywords:** Design an energetic, vibrant interface with bold block layouts, geometric shapes, high color contrast, large typography (32px+), animated background patterns, duotone effects. Perfect for startups and youth-focused apps. Use 4-6 contrasting colors from complementary/triadic schemes.
+- **CSS/Technical Keywords:** display: flex/grid with large gaps (48px+), font-size: 32px+, background: animated patterns (CSS), color: neon/vibrant colors, animation: continuous pattern movement
+- **Implementation Checklist:** ☐ Block layout with 48px+ gaps, ☐ Large typography 32px+, ☐ 4-6 vibrant colors max, ☐ Animated patterns active, ☐ Scroll-snap enabled, ☐ High contrast verified (7:1+)
+- **Design System Variables:** --block-gap: 48px, --typography-size: 32px+, --color-palette: 4-6 vibrant colors, --animation: continuous pattern, --contrast-ratio: 7:1+
+- **rtl_level:** full

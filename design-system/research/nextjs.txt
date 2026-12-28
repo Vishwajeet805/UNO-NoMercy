@@ -1,0 +1,45 @@
+## UI Pro Max Stack Guidelines
+**Stack:** nextjs | **Query:** responsive layout mobile
+**Source:** stacks/nextjs.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Images
+- **Guideline:** Use fill for responsive images
+- **Description:** Fill container with object-fit
+- **Do:** fill prop with relative parent
+- **Don't:** Fixed dimensions for responsive
+- **Code Good:** <Image fill className="object-cover"/>
+- **Code Bad:** <Image width={window.width}/>
+- **Severity:** Medium
+- **Docs URL:**
+- **Applies To:** nextjs 16.2
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Fonts
+- **Guideline:** Apply font to layout
+- **Description:** Set font in root layout for consistency
+- **Do:** className on body in layout.tsx
+- **Don't:** Font in individual pages
+- **Code Good:** <body className={inter.className}>
+- **Code Bad:** Each page imports font
+- **Severity:** Low
+- **Docs URL:**
+- **Applies To:** nextjs 16.2
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** Performance
+- **Guideline:** Avoid layout shifts
+- **Description:** Reserve space for dynamic content
+- **Do:** Skeleton loaders aspect ratios
+- **Don't:** Content popping in
+- **Code Good:** <Skeleton className="h-48"/>
+- **Code Bad:** No placeholder for async content
+- **Severity:** High
+- **Docs URL:** https://nextjs.org/docs/app/api-reference/components/image
+- **Applies To:** nextjs 16.2
+- **Status:** active
+- **Verified At:** 2026-08-13

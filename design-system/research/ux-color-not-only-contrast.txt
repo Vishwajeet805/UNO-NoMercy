@@ -1,0 +1,36 @@
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** color not only contrast
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Accessibility
+- **Issue:** Color Only
+- **Platform:** All
+- **Description:** Don't convey information by color alone
+- **Do:** Use icons/text in addition to color
+- **Don't:** Red/green only for error/success
+- **Code Example Good:** Red text + error icon
+- **Code Example Bad:** Red border only for error
+- **Severity:** High
+
+### Result 2
+- **Category:** Accessibility
+- **Issue:** Color Contrast
+- **Platform:** All
+- **Description:** Text must be readable against background
+- **Do:** Minimum 4.5:1 ratio for normal text
+- **Don't:** Low contrast text
+- **Code Example Good:** #333 on white (7:1)
+- **Code Example Bad:** #999 on white (2.8:1)
+- **Severity:** High
+
+### Result 3
+- **Category:** Maps
+- **Issue:** Map Symbology Not Color Alone
+- **Platform:** Web
+- **Description:** Map markers, status layers and categories need a second cue besides hue, and map color ramps must stay readable with color-vision deficiency
+- **Do:** Pair color with an icon, shape, pattern or label per category; use colorblind-safe map schemes such as ColorBrewer YlGnBu, Blues or RdBu, or Viridis; check the map legend in a deuteranopia simulation
+- **Don't:** Encode alert versus normal or map categories only with red and green fills or circle colors
+- **Code Example Good:** 'icon-image': ['match', ['get', 'status'], 'alert', 'icon-alert', 'ok', 'icon-ok', 'icon-dot']
+- **Code Example Bad:** 'circle-color': ['match', ['get', 'status'], 'alert', 'red', 'ok', 'green', 'gray']
+- **Severity:** High

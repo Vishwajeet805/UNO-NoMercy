@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Icon } from './Icon';
 import { Logo } from './Logo';
+import { NoticeContext } from './ui';
 import { Lobby } from './Lobby';
 import { GameTable } from './GameTable';
 import { ApiFail, Session, api, clearSession, loadSession, saveSession, savedNick } from '@/lib/client';
@@ -125,7 +127,7 @@ export default function RoomClient({ code }: { code: string }) {
     [session, code, router, notify],
   );
 
-  if (session === undefined) return <Center>Loading…</Center>;
+  if (session === undefined) return <Center><Logo size="sm"/><div className="loading-indicator" role="status">Loading…</div></Center>;
 
   if (gone) {
     const msg = {
@@ -163,45 +165,50 @@ export default function RoomClient({ code }: { code: string }) {
     );
   }
 
-  if (!view) return <Center>Joining room <b className="font-mono">{code}</b>…</Center>;
+  if (!view) return <Center><Logo size="sm"/><div className="loading-indicator" role="status">{offline?"Connection lost — retrying…":`Joining room ${code}…`}</div><Link className="btn btn-ghost" href="/">Back to home</Link></Center>;
 
   return (
-    <>
+    <NoticeContext.Provider value={notice}>
       {view.status === 'playing' && view.game ? (
         <GameTable view={view} act={act} notify={notify} pendingAction={pendingAction} />
       ) : (
-        <Lobby view={view} act={act} notify={notify} />
+        <Lobby view={view} act={act} notify={notify} pendingAction={pendingAction} />
       )}
       {offline && (
-        <div className="fixed left-1/2 top-3 z-[90] -translate-x-1/2 rounded-full bg-yellow-500 px-4 py-1.5 text-sm font-bold text-black shadow-lg">
-          Reconnecting…
+        <div className="connection-notice" role="status">
+          <Icon name="wifi" size={18}/> Reconnecting…
         </div>
       )}
       {notice && (
-        <div className="fixed bottom-24 left-1/2 z-[90] max-w-[92vw] -translate-x-1/2 animate-slideUp rounded-2xl bg-white px-4 py-2.5 text-center text-sm font-bold text-black shadow-2xl" role="status">
+        <div className="notice-toast" role="status">
           {notice}
         </div>
       )}
-    </>
+    </NoticeContext.Provider>
   );
 }
 
 function Center({ children }: { children: React.ReactNode }) {
-  return <main className="flex min-h-[100dvh] flex-col items-center justify-center px-4 text-center text-white/90">{children}</main>;
+  return <main className="center-shell" id="main-content">{children}</main>;
 }
 
 function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Session) => void }) {
-  const [info, setInfo] = useState<PublicRoomInfo | null | 'none'>(null);
+  const [info, setInfo] = useState<PublicRoomInfo | null | 'none' | 'network'>(null);
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => setNick(savedNick()), []);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    api<PublicRoomInfo>(`/api/rooms/${code}`).then(setInfo).catch(() => setInfo('none'));
-  }, [code]);
+    let canceled=false;
+    setInfo(null);
+    api<PublicRoomInfo>(`/api/rooms/${code}`).then(r=>{if(!canceled)setInfo(r)}).catch(e=>{if(!canceled)setInfo(e instanceof ApiFail&&e.status===404?'none':'network')});
+    return ()=>{canceled=true};
+  }, [code,retry]);
 
   async function join() {
+    if (busy) return;
     setErr('');
     if (!nick.trim()) return setErr('Pick a nickname first.');
     setBusy(true);
@@ -215,14 +222,15 @@ function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Session) => 
     }
   }
 
-  const blocked = info === 'none' || (info && info.status !== 'lobby');
+  const blocked = info === 'none' || info === 'network' || (info && info.status !== 'lobby');
   return (
     <Center>
       <Logo size="lg" />
-      <div className="panel mt-8 w-full max-w-sm p-6 text-left">
+      <div className="panel join-panel">
         {info === null && <p className="text-center text-white/60">Looking for room {code}…</p>}
         {info === 'none' && <p className="text-center text-red-400">Room <b className="font-mono">{code}</b> doesn’t exist or has expired.</p>}
-        {info && info !== 'none' && (
+        {info === 'network' && <div role="alert"><p className="field-error">Could not connect to the room.</p><button className="btn btn-ghost w-full mt-3" onClick={()=>setRetry(x=>x+1)}>Retry</button></div>}
+        {info && info !== 'none' && info !== 'network' && (
           <>
             <p className="text-center text-white/70">
               <b className="text-white">{info.hostName ?? 'Someone'}</b> invited you to room <b className="font-mono text-uno-yellow">{code}</b>
@@ -231,15 +239,15 @@ function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Session) => 
             {info.status !== 'lobby' ? (
               <p className="mt-4 text-center text-red-400">{info.status === 'closed' ? 'This room is closed.' : 'This game has already started. If you were playing, open the link on the device you joined from.'}</p>
             ) : (
-              <>
+              <form onSubmit={e=>{e.preventDefault();void join()}}>
                 <label className="mt-5 block text-xs font-bold uppercase tracking-wider text-white/60" htmlFor="jn">Your nickname</label>
-                <input id="jn" autoFocus className="input mt-1" maxLength={16} value={nick} placeholder="Enter a nickname" onChange={(e) => setNick(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && join()} />
-                <button className="btn btn-primary mt-4 w-full text-lg" onClick={join} disabled={busy}>{busy ? 'Joining…' : 'Join Game'}</button>
-              </>
+                <input id="jn" autoFocus className="input mt-1" maxLength={16} value={nick} placeholder="Enter a nickname" onChange={(e) => setNick(e.target.value)} aria-invalid={!!err} aria-describedby={err?"join-error":undefined} />
+                <button className="btn btn-primary mt-4 w-full text-lg" type="submit" disabled={busy}>{busy ? 'Joining…' : 'Join Game'}</button>
+              </form>
             )}
           </>
         )}
-        {err && <p className="mt-3 text-center text-red-400" role="alert">{err}</p>}
+        {err && <p className="field-error mt-3" id="join-error" role="alert">{err}</p>}
       </div>
       {blocked && <Link href="/" className="btn btn-ghost mt-5">Back to home</Link>}
     </Center>
