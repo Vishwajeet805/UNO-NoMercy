@@ -1,4 +1,5 @@
 'use client';
+import type { CSSProperties } from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { DirectionRing } from './DirectionRing';
@@ -272,7 +273,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
         <DirectionRing direction={g.dir} celebrating={showGameIntro} />
         <div className="relative z-10 flex items-center gap-5 sm:gap-10">
           {/* draw pile */}
-          <button className={`relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
+          <button className={`arena-draw-stack relative ${me.canDraw ? 'animate-glow rounded-xl' : ''}`} onClick={draw} disabled={actionBusy || !me.canDraw} aria-busy={actionBusy && pendingAction === 'draw'} aria-label={`Draw pile, ${g.drawCount} cards`}>
             <UnoCard size="pile" className="absolute left-1.5 top-1.5 opacity-60" />
             <UnoCard size="pile" className="absolute left-0.5 top-0.5 opacity-80" />
             <UnoCard size="pile" className="relative" />
@@ -281,9 +282,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
           </button>
 
           {/* discard pile */}
-          <div className="relative">
-            <div className="absolute -inset-3 rounded-2xl opacity-80 blur-xl transition-colors duration-500" style={{ background: topColor }} />
-            <UnoCard key={g.top.id} card={g.top} size="pile" className="relative animate-popIn" style={{ boxShadow: `0 0 0 4px ${topColor}, 0 12px 30px rgba(0,0,0,.6)` }} />
+          <div className="arena-discard-stack relative" style={{ '--discard-accent': topColor } as CSSProperties}>
+            <div className="arena-discard-halo absolute -inset-3 rounded-2xl pointer-events-none" aria-hidden="true" />
+            <UnoCard key={g.top.id} card={g.top} size="pile" className="relative animate-popIn" />
             {g.pending > 0 && (
               <div key={g.pending} className="absolute -right-4 -top-5 z-20 flex h-14 w-14 animate-popIn items-center justify-center rounded-full border-4 border-white bg-red-600 text-xl font-black shadow-xl sm:h-16 sm:w-16 sm:text-2xl" aria-label={`Penalty ${g.pending}`}>
                 +{g.pending}

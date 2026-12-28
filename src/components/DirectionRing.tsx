@@ -27,6 +27,12 @@ export const DirectionRing = memo(function DirectionRing({ direction, celebratin
       <ellipse className="base" cx="400" cy="220" rx="370" ry="190" />
       <ellipse className="flow" cx="400" cy="220" rx="370" ry="190" pathLength="100" />
 
+      {/* Keep the direction legible when motion is disabled. Same ellipse and glyph. */}
+      <g className="static-direction-arrow" fill="#ffe45c" stroke="#24103c" strokeWidth="2" aria-hidden="true">
+        <path d="M 0 0 L -22 -12 L -22 12 Z" transform={`translate(770 220) rotate(${direction === 1 ? 90 : -90})`} />
+        <path d="M 0 0 L -22 -12 L -22 12 Z" transform={`translate(30 220) rotate(${direction === 1 ? -90 : 90})`} />
+      </g>
+
       {/* Arrowheads travel on the same oval, half a cycle apart. rotate=auto
           keeps each arrow tangent to the curve as it moves. */}
       <g className="moving-arrow">
