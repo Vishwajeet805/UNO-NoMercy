@@ -1,0 +1,59 @@
+## UI Pro Max Stack Guidelines
+**Stack:** html-tailwind | **Query:** responsive layout overflow
+**Source:** stacks/html-tailwind.csv | **Found:** 4 results
+
+### Result 1
+- **Category:** Typography
+- **Guideline:** Text truncation
+- **Description:** Handle long text gracefully
+- **Do:** truncate or line-clamp-*
+- **Don't:** Overflow breaking layout
+- **Code Good:** line-clamp-2
+- **Code Bad:** No overflow handling
+- **Severity:** Medium
+- **Docs URL:** https://tailwindcss.com/docs/text-overflow
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 2
+- **Category:** Images
+- **Guideline:** Reserve image space
+- **Description:** Give image wrappers an aspect ratio or dimensions to avoid layout shifts
+- **Do:** aspect-video or explicit dimensions
+- **Don't:** Let images determine layout after load
+- **Code Good:** aspect-video overflow-hidden
+- **Code Bad:** Image without reserved space
+- **Severity:** High
+- **Docs URL:** https://tailwindcss.com/docs/aspect-ratio
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 3
+- **Category:** Layout
+- **Guideline:** Compact label layout
+- **Description:** Handle chip and badge text overflow without breaking compact labels or hiding collection values
+- **Do:** Use flex flex-wrap gap-2 for collections; for one label use whitespace-nowrap bounded min-w-0 truncate and shrink-0 controls
+- **Don't:** Clip a fixed-height row let labels wrap inside a pill or let dismiss icons shrink
+- **Code Good:** flex flex-wrap gap-2; label min-w-0 whitespace-nowrap truncate; icon shrink-0
+- **Code Bad:** flex h-8 overflow-hidden
+- **Severity:** High
+- **Docs URL:** https://tailwindcss.com/docs/flex-wrap
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13
+
+### Result 4
+- **Category:** Layout
+- **Guideline:** Responsive padding
+- **Description:** Adjust padding for different screen sizes
+- **Do:** px-4 md:px-6 lg:px-8
+- **Don't:** Same padding all sizes
+- **Code Good:** px-4 sm:px-6 lg:px-8
+- **Code Bad:** px-8 (same all sizes)
+- **Severity:** Medium
+- **Docs URL:**
+- **Applies To:** html-tailwind 4.3
+- **Status:** active
+- **Verified At:** 2026-08-13

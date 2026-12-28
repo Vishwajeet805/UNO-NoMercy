@@ -1,12 +1,12 @@
 import { memo } from 'react';
 
 /** Presentational only: direction comes from authoritative server state. */
-export const DirectionRing = memo(function DirectionRing({ direction, celebrating = false }: { direction: 1 | -1; celebrating?: boolean }) {
+export const DirectionRing = memo(function DirectionRing({ direction, celebrating = false, staticOnly = false }: { direction: 1 | -1; celebrating?: boolean; staticOnly?: boolean }) {
   const motionPathId = direction === 1 ? 'direction-ring-cw' : 'direction-ring-ccw';
 
   return (
     <svg
-      className={`a-ring ${direction === 1 ? 'cw' : 'ccw'} ${celebrating ? 'is-celebrating' : ''}`}
+      className={`a-ring ${direction === 1 ? 'cw' : 'ccw'} ${celebrating ? 'is-celebrating' : ''} ${staticOnly ? 'static-only' : ''}`}
       viewBox="0 0 800 440"
       preserveAspectRatio="none"
       role="img"
@@ -35,7 +35,7 @@ export const DirectionRing = memo(function DirectionRing({ direction, celebratin
 
       {/* Arrowheads travel on the same oval, half a cycle apart. rotate=auto
           keeps each arrow tangent to the curve as it moves. */}
-      <g className="moving-arrow">
+      {!staticOnly && <><g className="moving-arrow">
         <path d="M 0 0 L -22 -12 L -22 12 Z">
           <animateMotion dur="14s" repeatCount="indefinite" rotate="auto">
             <mpath href={`#${motionPathId}`} />
@@ -48,7 +48,7 @@ export const DirectionRing = memo(function DirectionRing({ direction, celebratin
             <mpath href={`#${motionPathId}`} />
           </animateMotion>
         </path>
-      </g>
+      </g></>}
     </svg>
   );
 });
