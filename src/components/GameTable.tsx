@@ -393,7 +393,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
             <span className="prism-turn-dot"><ArenaIcon name={g.pending>0?'warning':'bolt'} size={19}/></span>
             <div><b>{turnText}</b><span>{actionBusy?(pendingAction==='draw'?'Drawing card…':pendingAction==='play'?'Playing card…':'Processing move…'):banner===turnText||!banner?(myTurn&&!over?'Choose a matching card':''):banner}</span></div>
           </div>
-          {!me.eliminated&&me.hand.length<=2&&!over&&<button disabled={actionBusy} className={`prism-action ${me.hand.length===1?'prism-action-uno':'prism-action-secondary'}`} onClick={()=>act({type:'uno'})}>UNO!</button>}
+          {!me.eliminated&&me.hand.length<=2&&!over&&<button disabled={actionBusy||g.players.some(p=>p.id===me.id&&p.unoCalled)} className={`prism-action ${me.hand.length===1?'prism-action-uno':'prism-action-secondary'}`} onClick={()=>act({type:'uno'})}>{g.players.some(p=>p.id===me.id&&p.unoCalled)?'UNO called':'UNO!'}</button>}
           {vulnerable&&vulnerable.id!==me.id&&!me.eliminated&&!over&&<button disabled={actionBusy} className="prism-action prism-action-catch" onClick={()=>act({type:'catch'})}>Catch {vulnerable.name}!</button>}
           {isHost&&!over&&!myTurn&&view.idleMs>20_000&&<button disabled={actionBusy} className="prism-action prism-action-secondary" onClick={()=>act({type:'forceMove'})}>{view.currentConnected?`Nudge ${currentName}`:`${currentName} is offline — skip`}</button>}
         </section>
@@ -537,7 +537,7 @@ function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave:
               <span className="w-5 text-center font-black text-white/50">{i + 1}</span>
               <span className="prism-result-portrait"><PrismPortrait name={p.name} index={g.players.findIndex(player=>player.id===p.id)}/></span>
               <span className="flex-1 truncate font-bold">{p.name}</span>
-              <span className="text-xs text-white/60">{p.eliminated ? 'Knocked out' : p.id === g.winner ? '0 cards' : `${p.count} cards`}</span>
+              <span className="text-xs text-white/60">{p.eliminated ? 'Knocked out' : `${p.count} card${p.count===1?'':'s'}`}</span>
               {g.settings.scoreTarget > 0 && <b className="w-14 text-right">{p.score}</b>}
               <span className="hidden text-[10px] text-white/40 sm:inline">{stat(p.id)?.wins ?? 0}W</span>
             </li>

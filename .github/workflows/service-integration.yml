@@ -1,0 +1,43 @@
+name: Isolated multiplayer integration
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uno_test
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: uno_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uno_test -d uno_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://uno_test:local-test-only@127.0.0.1:5432/uno_test
+      UNO_TEST_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - name: Initialize disposable test database
+        run: node --import tsx scripts/migrate.ts
+      - name: Run service regression tests
+        run: node --import tsx tests/service.test.ts

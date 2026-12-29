@@ -39,7 +39,7 @@ function recordTiming(timings: ServiceTimings | undefined, name: string, started
 async function maybeAfkTick(code: string) {
   const now = Date.now();
   const last = lastAfkCheckAt.get(code) ?? 0;
-  if (now - last < AFK_CHECK_INTERVAL_MS) return;
+  if (now - last < AFK_CHECK_INTERVAL_MS) return false;
   // Set before awaiting so concurrent polls in this instance do not all run it.
   lastAfkCheckAt.set(code, now);
   if (lastAfkCheckAt.size > 1_000) {
@@ -48,6 +48,7 @@ async function maybeAfkTick(code: string) {
     }
   }
   await afkTick(code);
+  return true;
 }
 
 export class ApiError extends Error {
@@ -297,17 +298,25 @@ export async function getState(codeRaw: string, token: string | null, clientRev:
   const [room] = await db.select({ rev: rooms.rev, status: rooms.status }).from(rooms).where(eq(rooms.code, code));
   recordTiming(timings, 'state_room_rev', phaseStarted);
   if (!room) throw new ApiError(404, 'Room not found.');
+  let checkedAfk = false;
   if (room.status === 'playing') {
     phaseStarted = performance.now();
-    await maybeAfkTick(code).catch(() => {});
+    checkedAfk = await maybeAfkTick(code).catch(() => true);
     recordTiming(timings, 'state_afk', phaseStarted);
   }
-  phaseStarted = performance.now();
-  const [after] = await db.select({ rev: rooms.rev }).from(rooms).where(eq(rooms.code, code));
-  recordTiming(timings, 'state_rev_check', phaseStarted);
-  if (!force && clientRev !== null && clientRev === after.rev) {
+  // The first room read is sufficient unless an AFK check could have mutated
+  // the game. Normal lobby polls and throttled game polls save one DB round trip.
+  let currentRev = room.rev;
+  if (checkedAfk) {
+    phaseStarted = performance.now();
+    const [after] = await db.select({ rev: rooms.rev }).from(rooms).where(eq(rooms.code, code));
+    recordTiming(timings, 'state_rev_check', phaseStarted);
+    if (!after) throw new ApiError(404, 'Room not found.');
+    currentRev = after.rev;
+  }
+  if (!force && clientRev !== null && clientRev === currentRev) {
     recordTiming(timings, 'state_total', serviceStarted);
-    return { unchanged: true as const, rev: after.rev };
+    return { unchanged: true as const, rev: currentRev };
   }
   phaseStarted = performance.now();
   const view = await loadView(code, me.id, timings);
@@ -327,10 +336,15 @@ async function afkTick(code: string) {
   const [p] = await db.select().from(players).where(eq(players.id, cur.id));
   if (!p || Date.now() - p.lastSeen.getTime() < AFK_MS) return;
   await db.transaction(async (tx) => {
-    await tx.select().from(rooms).where(eq(rooms.code, code)).for('update');
+    const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for('update');
+    if (!room || room.status !== 'playing') return;
     const [fresh] = await tx.select().from(games).where(and(eq(games.roomCode, code), eq(games.status, 'active'))).for('update');
     if (!fresh || fresh.id !== g.id || fresh.updatedAt.getTime() !== g.updatedAt.getTime()) return; // someone acted meanwhile
     const state = fresh.state as GameState;
+    // Recheck the player's heartbeat after acquiring the room/game locks.
+    // A reconnect during the first stale check must not trigger an auto-move.
+    const [latestPlayer] = await tx.select().from(players).where(eq(players.id, cur.id)).for('update');
+    if (!latestPlayer || latestPlayer.left || Date.now() - latestPlayer.lastSeen.getTime() < AFK_MS) return;
     try {
       autoMove(state, cur.id);
     } catch {
@@ -390,8 +404,12 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
     const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for('update');
     recordTiming(timings, 'action_room_lock', lockStarted);
     if (!room || room.status === 'closed') throw new ApiError(404, 'Room is closed.');
+    // Authentication before the room lock is only a fast rejection. A kick,
+    // leave or host transfer may have committed while this action was queued.
+    const [actor] = await tx.select().from(players).where(and(eq(players.id, me.id), eq(players.roomCode, code), eq(players.left, false)));
+    if (!actor) throw new ApiError(401, 'You are not part of this room.');
     const requireHost = () => {
-      if (!me.isHost) throw new ApiError(403, 'Only the host can do that.');
+      if (!actor.isHost || room.hostId !== actor.id) throw new ApiError(403, 'Only the host can do that.');
     };
     const activePlayers = () =>
       tx.select().from(players).where(and(eq(players.roomCode, code), eq(players.left, false))).orderBy(asc(players.seat));
@@ -406,6 +424,7 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
         requireHost();
         if (room.status !== 'lobby') throw new ApiError(409, 'Settings are locked during a game.');
         const merged = { ...room.settings, ...a.settings } as Settings;
+        if (merged.handSize >= merged.mercyLimit) throw new ApiError(400, 'Starting hand must be smaller than the mercy limit.');
         await tx.update(rooms).set({ settings: settingsSchema.parse(merged) }).where(eq(rooms.code, code));
         break;
       }
@@ -428,7 +447,7 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
         if (rest.length === 0) {
           await tx.update(rooms).set({ status: 'closed' }).where(eq(rooms.code, code));
         } else {
-          if (me.isHost) {
+          if (actor.isHost) {
             await tx.update(players).set({ isHost: true }).where(eq(players.id, rest[0].id));
             await tx.update(rooms).set({ hostId: rest[0].id }).where(eq(rooms.code, code));
           }
@@ -448,10 +467,13 @@ export async function act(codeRaw: string, token: string | null, actionRaw: unkn
         requireHost();
         const ps = await activePlayers();
         if (a.type === 'start' && room.status !== 'lobby') throw new ApiError(409, 'Game already started.');
+        if (room.settings.handSize >= room.settings.mercyLimit) throw new ApiError(409, 'Starting hand must be smaller than the mercy limit.');
         if (a.type === 'rematch') {
+          if (room.status !== 'playing') throw new ApiError(409, 'Start a new game from the lobby.');
           const [last] = await tx.select().from(games).where(eq(games.roomCode, code)).orderBy(desc(games.startedAt)).limit(1);
           if (!last || last.status !== 'finished') throw new ApiError(409, 'The round is still in progress.');
           const prev = last.state as GameState;
+          if (prev.phase !== 'over' && prev.phase !== 'matchOver') throw new ApiError(409, 'This round was abandoned. Start a new game from the lobby.');
           if (prev.phase === 'over' && room.settings.scoreTarget > 0) {
             // keep playing towards the score target
             const scores: Record<string, number> = {};
