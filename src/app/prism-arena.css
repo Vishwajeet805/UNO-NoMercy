@@ -464,3 +464,45 @@
 .arena-color-choice { font-size:20px; }
 
 .prism-result-portrait .prism-portrait { width:34px; }
+
+/* Round finale — same Prism Rift gold, graphite-purple and portrait art.
+   No extra scenery, infinite confetti or invented tournament statistics. */
+.prism-finale { display:grid; gap:12px; }
+.prism-finale-hero { position:relative; isolation:isolate; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:11px; align-items:center; padding:13px 12px; border:1px solid #d7a9528f; border-radius:10px; background:radial-gradient(ellipse at 10% 0,#684771,#2c1b3f 55%,#211431); overflow:hidden; }
+.prism-finale-emblem { width:61px; aspect-ratio:1; display:grid; place-items:center; background:linear-gradient(145deg,#865b38,#352440); color:#ffe5a1; border:1px solid #ffe19c; border-radius:9px; box-shadow:0 3px 0 #11091e,0 0 17px #f6bd5540,inset 0 0 0 3px #fae1a424; }
+.prism-finale-winner,.prism-finale-points { display:grid; gap:3px; min-width:0; }
+.prism-finale-winner>span { color:#e9c983; font-size:10px; font-weight:850; letter-spacing:.065em; }
+.prism-finale-winner>strong { font-size:clamp(15px,3.8vw,23px); line-height:1.1; overflow-wrap:anywhere; }
+.prism-finale-winner>small { color:#ffc0cb; font-size:11px; }
+.prism-finale-points { border-left:1px solid #dcbf8654; padding-left:11px; text-align:right; }
+.prism-finale-points>strong { font-size:clamp(24px,6vw,34px); font-weight:900; color:#ffdf91; line-height:1; font-variant-numeric:tabular-nums; }
+.prism-finale-points>span { font-size:10px; color:#e6d5ee; max-width:94px; line-height:1.2; }
+.prism-finale-sparks { position:absolute; inset:0; pointer-events:none; z-index:-1; }
+.prism-finale-spark { position:absolute; width:5px; height:11px; background:#ffd880; opacity:0; border-radius:1px; }
+.prism-finale-spark:nth-child(3n) { background:#ff88a9; }
+.prism-finale-progress { padding:9px 11px; border:1px solid #b99edf45; border-radius:8px; background:#130b24a0; }
+.prism-finale-progress>div:first-child { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:#e7daf6; margin-bottom:7px; }
+.prism-finale-progress b { color:#ffe3a1; font-variant-numeric:tabular-nums; }
+.prism-finale-meter { height:6px; border-radius:3px; background:#6d598b; overflow:hidden; }
+.prism-finale-meter>i { display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#ba844d,#ffe4a1); }
+.prism-finale-table-label { display:flex; justify-content:space-between; gap:8px; font-size:10px; font-weight:800; letter-spacing:.065em; color:#ddccef; padding:1px 3px 0; }
+.prism-finale-rows { padding:0; margin:-6px 0 0; display:grid; gap:5px; list-style:none; }
+.prism-finale-row { min-width:0; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:9px; padding:6px 10px; background:#160d29b0; border:1px solid #a58bc134; border-radius:7px; }
+.prism-finale-row[data-winner=true] { background:#4b342e82; border-color:#caa466b0; }
+.prism-finale-row .prism-portrait { width:32px; }
+.prism-finale-name { min-width:0; display:grid; gap:1px; }
+.prism-finale-name>strong { font-size:14px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.prism-finale-name>strong small { font-size:9px; color:#ffde98; }
+.prism-finale-name>span { color:#ddccef; font-size:11px; line-height:1.2; }
+.prism-finale-stat { display:flex; align-items:baseline; justify-content:flex-end; gap:4px; font-size:12px; color:#ddccef; font-variant-numeric:tabular-nums; }
+.prism-finale-stat>b { color:#fff; font-size:17px; font-weight:850; }
+.prism-finale-stat>small { font-size:10px; }
+.prism-finale-stat>span { color:#ffb5c4; font-size:11px; font-weight:850; }
+.prism-finale-actions { display:grid; gap:7px; }
+.prism-finale-main { display:flex; align-items:center; justify-content:center; gap:9px; background:linear-gradient(180deg,#ffe6ab,#e5b96e); color:#2c1a25; box-shadow:0 3px 0 #8b5e37,0 6px 16px #e9b64c28; }
+.prism-finale-main:active { box-shadow:0 1px 0 #8b5e37; transform:translateY(2px); }
+.prism-finale-actions button:disabled { opacity:.55; cursor:wait; }
+.prism-finale-wait { color:#e1d2f0; font-size:13px; text-align:center; padding:11px 8px; background:#160d29b0; border:1px solid #a58bc145; border-radius:8px; }
+.prism-finale-leave { min-height:40px; color:#e5d7f2; font-size:12px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+@media(max-width:390px){ .prism-finale-hero{gap:7px;padding:10px 8px;} .prism-finale-emblem{width:45px;} .prism-finale-emblem svg{width:29px;height:29px;} .prism-finale-points{padding-left:7px;} .prism-finale-points>span{max-width:73px;} }
+@media(prefers-reduced-motion:reduce){.prism-finale-sparks{display:none;}}

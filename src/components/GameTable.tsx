@@ -9,6 +9,7 @@ import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
 import { PRISM_ENERGY, PrismScenery, PrismDirection, PrismPortrait, PrismFlight, prismSeats } from './PrismArena';
 import { PrismActionMotion } from './PrismActionMotion';
+import { PrismRoundFinale } from './PrismRoundFinale';
 import { Avatar, copyText } from './ui';
 import { ArenaDialog, ArenaConfirm } from './ArenaDialog';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
@@ -33,7 +34,9 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const me = g.me;
   const isHost = view.me.isHost;
   const over = g.phase === 'over' || g.phase === 'matchOver';
-  const myTurn = g.players.find((p) => p.isCurrent)?.id === me.id;
+  const currentPlayer = g.players.find((p) => p.isCurrent);
+  const currentPlayerId = currentPlayer?.id;
+  const myTurn = currentPlayerId === me.id;
   const actionBusy = pendingAction !== null;
 
   const [picker, setPicker] = useState<Picker>(null);
@@ -49,7 +52,10 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const [showGameIntro, setShowGameIntro] = useState(false);
   const previousGamePhase = useRef<string | null>(null);
   const previousGameRound = useRef(g.round);
+  const lastTurnSeat = useRef({ round: g.round, id: currentPlayerId });
   const eventCursor = useRef(arenaCursor(g));
+  const resultBatch = over ? readArenaEvents(eventCursor.current, g) : null;
+  const freshResult = !!resultBatch && !resultBatch.gap && !resultBatch.reset && resultBatch.fresh.some(e=>e.type==='win') && (previousGamePhase.current === 'play' || previousGamePhase.current === 'roulette') && previousGameRound.current === g.round;
   const newestEvent = g.events.at(-1)?.n ?? 0;
   const handKey = me.hand.map(c=>c.id).join(',');
   const prevTurnMine = useRef(false);
@@ -127,7 +133,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);
       setFlightEvent(null);setActionEvent(null);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
       knownCards.current=null;
-      setPicker(null);
+      setPicker(null);setMenu(false);setConfirm(null);
     }
     const handChanged=knownCards.current!==null&&(knownCards.current.size!==me.hand.length||me.hand.some(c=>!knownCards.current!.has(c.id)));
     if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;setFlightEvent(null);setActionEvent(null);return;}
@@ -178,6 +184,24 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
     const keep=fresh.filter(e=>e.type!=='start'&&e.type!=='color');
     if(keep.length){setToasts(keep.slice(-2));clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToasts([]),3400);}
   }, [newestEvent, g.round, g.turn, g.phase]);
+
+  // Highlight only a newly confirmed seat, not repeated polls, reconnect
+  // history or an initial snapshot. The static turn label remains authoritative.
+  useLayoutEffect(() => {
+    const previous=lastTurnSeat.current;
+    lastTurnSeat.current={round:g.round,id:currentPlayerId};
+    const root=arenaRef.current;
+    if(!root||over||!currentPlayerId||previous.round!==g.round||!previous.id||previous.id===currentPlayerId||document.hidden)return;
+    const batch=readArenaEvents(eventCursor.current,g);
+    if(batch.reset||batch.gap||!batch.fresh.length)return;
+    const seat=Array.from(root.querySelectorAll<HTMLElement>('[data-prism-player]')).find(el=>el.dataset.prismPlayer===currentPlayerId);
+    const portrait=seat?.querySelector('.prism-portrait');
+    const dot=root.querySelector('.prism-turn-dot');
+    return prismMotion(root,()=>{
+      const targets=[portrait,dot].filter((el):el is Element=>!!el);
+      gsap.fromTo(targets,{scale:1},{scale:1.13,duration:.16,yoyo:true,repeat:1,ease:'power2.inOut',clearProps:'transform'});
+    });
+  },[currentPlayerId,g.round,over]);
 
   // your-turn ping + haptics
   useEffect(() => {
@@ -264,7 +288,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
     if(!root||!el||!flash)return;
     return prismMotion(root,()=>{gsap.fromTo(el,{opacity:0,scale:.85},{opacity:1,scale:1,duration:.23,ease:'back.out(1.3)',clearProps:'transform,opacity'});});
   },[flash]);
-  const currentName = g.players.find((p) => p.isCurrent)?.name ?? '';
+  const currentName = currentPlayer?.name ?? '';
   const vulnerable = g.players.find((p) => p.id === g.unoVuln);
 
   function onCard(c: Card) {
@@ -441,7 +465,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       {actionEvent&&<PrismActionMotion key={actionEvent.n} event={actionEvent} root={arenaRef}/>}
 
       {/* ---- popups ---- */}
-      {picker?.mode === 'color' && (
+      {!over && picker?.mode === 'color' && (
         <ArenaDialog title="Choose a colour" onClose={() => setPicker(null)}>
           <div className="mb-4 flex justify-center"><UnoCard card={picker.card} size="md" /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -451,7 +475,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
           </div>
         </ArenaDialog>
       )}
-      {picker?.mode === 'target' && (
+      {!over && picker?.mode === 'target' && (
         <ArenaDialog title="Swap hands with…" onClose={() => setPicker(null)}>
           <p className="arena-dialog-copy">Your 7 lets you trade your remaining {me.hand.length - 1} cards with anyone.</p>
           <div className="space-y-2">
@@ -465,7 +489,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
           </div>
         </ArenaDialog>
       )}
-      {me.mustChooseRouletteColor && (
+      {!over && me.mustChooseRouletteColor && (
         <ArenaDialog title="Color Roulette!">
           <p className="arena-dialog-copy">Name a colour. You’ll flip cards until it shows up — and keep them all.</p>
           <div className="grid grid-cols-2 gap-3">
@@ -476,7 +500,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
         </ArenaDialog>
       )}
 
-      {menu && (
+      {!over && menu && (
         <ArenaDialog title="Menu" onClose={() => setMenu(false)}>
           <div className="space-y-2">
             <button className="btn btn-ghost w-full" onClick={async () => { setMenu(false); notify((await copyText(`${location.origin}/room/${view.code}`)) ? 'Invite link copied!' : 'Copy failed'); }}>Copy invite link</button>
@@ -486,8 +510,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
           </div>
         </ArenaDialog>
       )}
-      {confirm === 'leave' && <ArenaConfirm title="Leave the game?" text="You’ll be knocked out of this round and can’t rejoin it." confirmLabel="Leave" onCancel={() => setConfirm(null)} onConfirm={() => act({ type: 'leave' })} />}
-      {confirm === 'lobby' && <ArenaConfirm title="Restart game?" text="This ends the current round for everyone and returns the room to the lobby." confirmLabel="Back to lobby" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act({ type: 'backToLobby' }); }} />}
+      {!over && confirm === 'lobby' && <ArenaConfirm title="Restart game?" text="This ends the current round for everyone and returns the room to the lobby." confirmLabel="Back to lobby" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); void act({ type: 'backToLobby' }); }} />}
 
       {showLog && (
         <div className="arena-log-panel" role="complementary" aria-label="Game events">
@@ -496,7 +519,9 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
         </div>
       )}
 
-      {over && <GameOver view={view} act={act} onLeave={() => setConfirm('leave')} />}
+      {over && <PrismRoundFinale view={view} act={act} pendingAction={pendingAction} celebrate={freshResult} onLeave={() => setConfirm('leave')} />}
+      {confirm === 'leave' && <ArenaConfirm key={over?'leave-final':'leave-play'} title="Leave the game?" text={over?"You’ll leave this room and return to the home screen.":"You’ll be knocked out of this round and can’t rejoin it."} confirmLabel="Leave" onCancel={() => setConfirm(null)} onConfirm={() => act({ type: 'leave' })} />}
+
     </main>
   );
 }
@@ -519,51 +544,3 @@ const Opponent=memo(function Opponent({p,showScore,vulnerable,portraitIndex}:{p:
     {p.count===1&&!p.eliminated&&<span className={`prism-uno-mark ${vulnerable&&!p.unoCalled?'uno-vulnerable':''}`}>UNO!</span>}
   </div>;
 },(prev,next)=>prev.showScore===next.showScore&&prev.vulnerable===next.vulnerable&&prev.portraitIndex===next.portraitIndex&&prev.p.id===next.p.id&&prev.p.name===next.p.name&&prev.p.count===next.p.count&&prev.p.eliminated===next.p.eliminated&&prev.p.isCurrent===next.p.isCurrent&&prev.p.unoCalled===next.p.unoCalled&&prev.p.score===next.p.score);
-
-function GameOver({ view, act, onLeave }: { view: RoomView; act: ActFn; onLeave: () => void }) {
-  const g = view.game!;
-  const winner = g.players.find((p) => p.id === g.winner);
-  const iWon = winner?.id === g.me.id;
-  const matchOver = g.phase === 'matchOver';
-  const isHost = view.me.isHost;
-  const confetti = useMemo(
-    () => Array.from({ length: 18 }, (_, i) => ({ i, left: (i * 53) % 100, delay: (i % 12) * 0.28, color: ['#e0302b', '#f2c20c', '#1f9d55', '#1f6fd1', '#fff'][i % 5], size: 6 + (i % 4) * 3 })),
-    [],
-  );
-  const ranked = [...g.players].sort((a, b) => Number(b.id === g.winner) - Number(a.id === g.winner) || Number(a.eliminated) - Number(b.eliminated) || b.score - a.score || a.count - b.count);
-  const stat = (id: string) => view.players.find((p) => p.id === id);
-  useEffect(() => { if (iWon) sfx.win(); }, [iWon]);
-
-  return (
-    <ArenaDialog title={iWon ? "You win!" : `${winner?.name ?? "?"} wins!`} wide>
-      {iWon && confetti.map((c) => <span key={c.i} className="pointer-events-none absolute top-0 animate-confetti rounded-sm" style={{ left: `${c.left}%`, animationDelay: `${c.delay}s`, background: c.color, width: c.size, height: c.size * 1.6 }} />)}
-      <div className="relative text-center">
-        <div className="arena-result-icon"><ArenaIcon name="trophy" size={42}/></div>
-        <p className="mt-1 text-white/60">{matchOver ? `Match over — ${winner?.name} reached ${g.settings.scoreTarget} points!` : `+${g.roundPoints} points this round`}</p>
-        <ul className="mt-4 space-y-1.5 text-left">
-          {ranked.map((p, i) => (
-            <li key={p.id} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${p.id === g.winner ? 'bg-uno-yellow/20 ring-1 ring-uno-yellow' : 'bg-white/5'}`}>
-              <span className="w-5 text-center font-black text-white/50">{i + 1}</span>
-              <span className="prism-result-portrait"><PrismPortrait name={p.name} index={g.players.findIndex(player=>player.id===p.id)}/></span>
-              <span className="flex-1 truncate font-bold">{p.name}</span>
-              <span className="text-xs text-white/60">{p.eliminated ? 'Knocked out' : `${p.count} card${p.count===1?'':'s'}`}</span>
-              {g.settings.scoreTarget > 0 && <b className="w-14 text-right">{p.score}</b>}
-              <span className="hidden text-[10px] text-white/40 sm:inline">{stat(p.id)?.wins ?? 0}W</span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-5 space-y-2">
-          {isHost ? (
-            <>
-              <button className="btn btn-primary w-full text-lg" onClick={() => act({ type: 'rematch' })}>{g.phase === 'over' && g.settings.scoreTarget > 0 ? `Next round (${g.round + 1})` : 'Play again'}</button>
-              <button className="btn btn-ghost w-full" onClick={() => act({ type: 'backToLobby' })}>Back to lobby</button>
-            </>
-          ) : (
-            <p className="rounded-xl bg-white/5 py-3 text-sm text-white/60">Waiting for the host to start the next game…</p>
-          )}
-          <button className="btn btn-ghost w-full !py-2 text-sm text-white/60" onClick={onLeave}>Leave room</button>
-        </div>
-      </div>
-    </ArenaDialog>
-  );
-}
