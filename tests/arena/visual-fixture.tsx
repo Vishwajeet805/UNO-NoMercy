@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GameTable } from '../../src/components/GameTable';
 import { prismSeats } from '../../src/components/PrismArena';
-import { newGame, viewFor, autoMove, playCard, drawAction, totalCards, type Rng, type GameState } from '../../src/lib/engine/engine';
+import { newGame, viewFor, autoMove, playCard, drawAction, chooseRouletteColor, totalCards, type Rng, type GameState } from '../../src/lib/engine/engine';
 import { DEFAULT_SETTINGS, type Card } from '../../src/lib/engine/types';
 import type { RoomView } from '../../src/lib/api-types';
 
@@ -107,6 +107,37 @@ const actionFixtures=()=>({
   'stack':actionScene('stack',4),
   'penalty-draw':actionScene('penalty-draw',4),
 });
+/** Cinematics replay confirmed actions on a conserved, seeded deck. */
+function cinematicScene(kind:Card['kind'], mode:'play'|'resolve'|'warning'|'critical'|'direct'='play', viewer='p0') {
+  const rng=rngFor(3421);
+  const s=newGame({players:['Alex','Rahul','Priya','Riya'].map((name,i)=>({id:'p'+i,name})),
+    settings:{...DEFAULT_SETTINGS,mercyLimit:25,stacking:mode!=='direct'},rng});
+  const pool=[...s.discard,...s.draw,...s.players.flatMap(p=>p.hand)];
+  const take=(pred:(c:Card)=>boolean)=>{const i=pool.findIndex(pred);assert.ok(i>=0);return pool.splice(i,1)[0];};
+  const first=take(c=>c.kind===kind&&(c.color===null||c.color==='red'));
+  s.discard=[take(c=>c.kind==='number'&&c.color==='red'&&c.value===5)];
+  const green=take(c=>c.color==='green');
+  const blue=take(c=>c.color==='blue');
+  s.color='red';s.cur=0;s.dir=1;s.turn=1;
+  s.players.forEach((p,i)=>{p.hand=i===0?[first,...pool.splice(0,6)]:pool.splice(0,i===1&&mode==='warning'?17:i===1&&mode==='critical'?19:7);});
+  s.draw=[...pool,green,blue];
+  const view=()=>structuredClone(room(s,'CINEQA',viewer));
+  if(mode==='resolve'||mode==='warning'||mode==='critical')playCard(s,'p0',first.id,{color:'blue'},rng);
+  const before=view();
+  if(mode==='resolve')chooseRouletteColor(s,'p1','green',rng);
+  else if(mode==='warning'||mode==='critical')drawAction(s,'p1',rng);
+  else playCard(s,'p0',first.id,{color:'blue'},rng);
+  assert.equal(totalCards(s),168);
+  return {before,after:view()};
+}
+const cinematicFixtures=()=>({
+  draw2:cinematicScene('draw2'),draw4:cinematicScene('draw4'),reverse4:cinematicScene('wildRev4'),
+  wild6:cinematicScene('wild6'),wild10:cinematicScene('wild10'),
+  'direct-draw':cinematicScene('draw4','direct'),
+  'roulette-open':cinematicScene('roulette'),'roulette-resolve':cinematicScene('roulette','resolve'),
+  'mercy-warning':cinematicScene('draw4','warning'),'mercy-critical':cinematicScene('draw4','critical','p1'),
+});
+export { cinematicFixtures };
 /** Actual last move snapshots; choose the viewer only after the server has
  * computed its winner. Score targets and knockouts are not fabricated. */
 function finaleScene(mode:'host-win'|'guest-win'|'host-loss'|'knockout'|'match-win'|'next-round') {
@@ -156,7 +187,8 @@ const finaleFixtures=()=>({
 export function renderFixture(view:RoomView) {
   return renderToStaticMarkup(<GameTable view={view} act={async()=>true} notify={()=>{}} pendingAction={null}/>);
 }
-if(process.argv.includes('--finales-json'))process.stdout.write(JSON.stringify(finaleFixtures()));
+if(process.argv.includes('--cinematics-json'))process.stdout.write(JSON.stringify(cinematicFixtures()));
+else if(process.argv.includes('--finales-json'))process.stdout.write(JSON.stringify(finaleFixtures()));
 else if(process.argv.includes('--actions-json'))process.stdout.write(JSON.stringify(actionFixtures()));
 else if(process.argv.includes('--hands-json'))process.stdout.write(JSON.stringify(Object.fromEntries([1,7,10,17,18,19,24,34,36,37,39].map(count=>[count,handScene(count)]))));
 else if(process.argv.includes('--json'))process.stdout.write(JSON.stringify(fixtures));

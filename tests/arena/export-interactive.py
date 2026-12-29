@@ -1,12 +1,12 @@
 """Standalone offline feature review, actual arena and real engine snapshots.
-Usage: python tests/arena/export-interactive.py OUTPUT.html [finale|actions|navigator] (after npm run build)
+Usage: python tests/arena/export-interactive.py OUTPUT.html [finale|actions|navigator|cinematic] (after npm run build)
 """
 import base64, json, mimetypes, re, subprocess, sys, tempfile
 from pathlib import Path
 repo=Path(__file__).resolve().parents[2]
 out=Path(sys.argv[1]).resolve()
 feature=sys.argv[2] if len(sys.argv)>2 else 'finale'
-assert feature in ('finale','actions','navigator'),feature
+assert feature in ('finale','actions','navigator','cinematic'),feature
 css="\n".join(p.read_text() for p in sorted((repo/'.next/static/chunks').glob('*.css')) if 'game-arena-prism' in p.read_text())
 assert css, 'Build the project before exporting'
 def embed(m):
@@ -37,6 +37,24 @@ if feature=='actions':
         scenes[key]={'group':'Layered hand','label':f'Fan • {a} → {b} cards','description':f'Watch the responsive fan reflow from {a} to {b} cards. Each fan holds up to 18 cards; extra cards occupy a raised layer.','before':hands[str(a)],'after':hands[str(b)]}
     title='Action motion preview'
     initial_scene='swap-table'
+elif feature=='cinematic':
+    fixtures=fixture('--cinematics-json')
+    descriptions={
+      'draw2':('Draw +2','One compact floor shockwave.'),
+      'draw4':('Draw +4','A stronger impact with warm energy streaks.'),
+      'reverse4':('Wild Reverse +4','Four colour sectors, selected colour seal and existing direction reversal.'),
+      'wild6':('Wild +6','Two expanding waves plus the selected colour seal.'),
+      'wild10':('Wild +10','Three layered waves, 14 streaks and the wild colour transition.'),
+      'direct-draw':('Immediate +4','Stacking disabled: confirmed play and penalty draw in one action.'),
+      'roulette-open':('Roulette opens','Four colour sectors spin into view on confirmed roulette play.'),
+      'roulette-resolve':('Roulette resolves','The confirmed chosen colour locks in.'),
+      'mercy-warning':('Opponent danger','Penalty draw puts an opponent four cards from knockout.'),
+      'mercy-critical':('Your danger','Penalty draw puts your hand two cards from knockout.'),
+    }
+    scenes={key:{'group':'Mercy danger' if key.startswith('mercy') else 'Cinematic effects','label':label,
+        'description':description,**fixtures[key]} for key,(label,description) in descriptions.items()}
+    title='Cinematic effects'
+    initial_scene='wild10'
 elif feature=='navigator':
     hands=fixture('--hands-json')
     scenes={}

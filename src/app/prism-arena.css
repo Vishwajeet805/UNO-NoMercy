@@ -514,3 +514,21 @@
 .prism-locate>span { font-size:11px; font-variant-numeric:tabular-nums; color:#281827; background:#ffe0a1; border-radius:4px; padding:2px 5px; }
 .game-arena-prism .arena-hand .ucard.playable:focus { outline:3px solid #fff1b8; outline-offset:2px; --lift:-15px; }
 @media (prefers-reduced-motion:reduce) { .game-arena-prism .arena-hand .ucard.playable:focus { transition:none; } }
+
+/* Cinematic floor projection: behind card piles and players. One bounded
+   transform/opacity-only SVG per confirmed effect, never a full-screen flash. */
+.prism-cinematic { position:absolute; z-index:0; pointer-events:none; left:50%; top:55%; transform:translate(-50%,-50%); width:min(94%,1100px); height:min(82%,510px); overflow:hidden; }
+.prism-cinematic svg { width:100%; height:100%; display:block; overflow:visible; }
+.prism-cine-wave,.prism-cine-light,.prism-cine-spectrum,.prism-cine-seal,.prism-cine-ray { opacity:0; transform-box:view-box; transform-origin:center; }
+.prism-cine-wave,.prism-cine-spectrum,.prism-cine-seal { filter:drop-shadow(0 0 5px currentColor); color:#ef729d; }
+.prism-cine-seal { color:var(--cine-color); }
+.prism-cine-ray { transform-box:fill-box; transform-origin:center; }
+.prism-opponent-label,.prism-local-seat { position:relative; }
+.prism-mercy-aura { position:absolute; opacity:0; inset:-2px; border:2px solid #ffab99; border-radius:10px; box-shadow:0 0 14px #ff68785c; pointer-events:none; z-index:2; }
+[data-mercy-risk=warning] .prism-opponent-count b, [data-mercy-risk=warning] .prism-opponent-count small { color:#ffdbad; }
+[data-mercy-risk=critical] .prism-opponent-count b,[data-mercy-risk=critical] .prism-opponent-count small { color:#ffb5c4; }
+.prism-opponent-label[data-mercy-risk=warning] { border-color:#e6a26e; }
+.prism-opponent-label[data-mercy-risk=critical] { border-color:#ff839b; box-shadow:0 0 13px #ff526437,0 3px 0 #160b2e; }
+.prism-local-seat[data-mercy-risk=warning] .prism-portrait { border-color:#e6a26e; }
+.prism-local-seat[data-mercy-risk=critical] .prism-portrait { border-color:#ff839b; box-shadow:0 0 13px #ff526437,0 4px 0 #1b1031; }
+@media (prefers-reduced-motion:reduce) { .prism-cinematic,.prism-mercy-aura { display:none; } }
