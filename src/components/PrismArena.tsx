@@ -1,5 +1,7 @@
 'use client';
-import { memo, useEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { gsap } from 'gsap';
+import { prismMotion } from '@/lib/prism-motion';
 import { UnoCard } from './UnoCard';
 import type { Card, Color, GameEvent } from '@/lib/engine/types';
 
@@ -29,9 +31,27 @@ export function PrismPortrait({ name, index }: { name:string;index:number }) {
 /** Environment is authored art plus a live, direction-aware projection.
  * All decoration is separate from normal accessible UI.
  */
-export const PrismScenery = memo(function PrismScenery({ color, pending, pulse }: {color:Color;pending:number;pulse:string}) {
+export const PrismScenery = memo(function PrismScenery({ color, pending, pulse, impact }: {color:Color;pending:number;pulse:string;impact:boolean}) {
   const energy=pending>0?'#ff7188':PRISM_ENERGY[color];
-  return <div className="prism-scene" aria-hidden="true" style={{'--scene-energy':energy} as CSSProperties}>
+  const scene=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const root=scene.current, wave=root?.querySelector('.prism-energy-wave');
+    if(!root||!wave||!pulse)return;
+    return prismMotion(root,()=>{
+      gsap.fromTo(wave,{xPercent:-50,yPercent:-50,scale:.55,opacity:.65},{scale:1.65,opacity:0,duration:.62,ease:'power2.out',overwrite:true});
+    });
+  },[pulse]);
+  useLayoutEffect(()=>{
+    const root=scene.current, environment=root?.querySelector('.prism-environment');
+    if(!root||!environment||!impact)return;
+    return prismMotion(root,()=>{
+      gsap.timeline().set(environment,{scale:1.016})
+        .to(environment,{x:-4,duration:.07,ease:'power2.out'})
+        .to(environment,{x:3,duration:.1,ease:'power1.inOut'})
+        .to(environment,{x:0,scale:1,duration:.17,ease:'power2.out',clearProps:'transform'});
+    });
+  },[impact,pulse]);
+  return <div ref={scene} className="prism-scene" aria-hidden="true" style={{'--scene-energy':energy} as CSSProperties}>
     <div className="prism-environment"/>
     <div className="prism-ambient"/>
     <div className="prism-vignette"/>
@@ -68,9 +88,10 @@ type Flight = {fromX:number;fromY:number;dx:number;dy:number;fromScale:number;to
  */
 export function PrismFlight({event, root}: {event:GameEvent;root:RefObject<HTMLElement|null>}) {
   const [flight,setFlight]=useState<Flight|null>(null);
-  useEffect(()=>{
+  const overlay=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
     const arena=root.current;
-    if(!arena||!event.player||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!arena||!event.player||document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const seat=Array.from(arena.querySelectorAll<HTMLElement>('[data-prism-player]')).find(el=>el.dataset.prismPlayer===event.player);
     const pile=arena.querySelector<HTMLElement>(event.type==='draw'?'.arena-draw-stack .deck-card-top':'.arena-discard-stack .ucard');
     if(!seat||!pile)return;
@@ -80,13 +101,25 @@ export function PrismFlight({event, root}: {event:GameEvent;root:RefObject<HTMLE
     const from=event.type==='draw'?{x:px,y:py}:{x:sx,y:sy};
     const to=event.type==='draw'?{x:sx,y:sy}:{x:px,y:py};
     setFlight({fromX:from.x,fromY:from.y,dx:to.x-from.x,dy:to.y-from.y,fromScale:event.type==='draw'?0.9:0.54,toScale:event.type==='draw'?0.55:0.96,card:event.type==='play'?event.card:undefined});
-    const timer=window.setTimeout(()=>setFlight(null),620);
+    const timer=window.setTimeout(()=>setFlight(null),800);
     return ()=>window.clearTimeout(timer);
   },[event,root]);
+  useLayoutEffect(()=>{
+    const el=overlay.current;
+    if(!el||!flight)return;
+    return prismMotion(el,()=>{
+      const lift=Math.min(58,Math.hypot(flight.dx,flight.dy)*.15);
+      gsap.timeline({onComplete:()=>setFlight(null)})
+        .set(el,{xPercent:-50,yPercent:-50,x:0,y:0,rotation:-12,scale:flight.fromScale,opacity:0})
+        .to(el,{opacity:1,duration:.09,ease:'power1.out'})
+        .to(el,{x:flight.dx*.55,y:flight.dy*.55-lift,rotation:6,scale:(flight.fromScale+flight.toScale)/2,duration:.20,ease:'power2.out'},'<')
+        .to(el,{x:flight.dx,y:flight.dy,rotation:0,scale:flight.toScale,duration:.24,ease:'power2.inOut'})
+        .to(el,{opacity:0,duration:.09,ease:'power1.out'});
+    });
+  },[flight]);
   if(!flight)return null;
-  return <div className="prism-card-flight" aria-hidden="true"
-      style={{'--flight-x':`${flight.fromX}px`,'--flight-y':`${flight.fromY}px`,'--flight-dx':`${flight.dx}px`,'--flight-dy':`${flight.dy}px`,'--flight-from':flight.fromScale,'--flight-to':flight.toScale} as CSSProperties}
-      onAnimationEnd={()=>setFlight(null)}>
+  return <div ref={overlay} className="prism-card-flight" aria-hidden="true"
+      style={{'--flight-x':`${flight.fromX}px`,'--flight-y':`${flight.fromY}px`} as CSSProperties}>
     <UnoCard card={flight.card} size="pile"/>
   </div>;
 }

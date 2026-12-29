@@ -271,6 +271,7 @@ async function loadView(code: string, meId: string, timings?: ServiceTimings): P
     players: lobbyPlayers,
     me: { id: meId, isHost: lobbyPlayers.find((p) => p.id === meId)?.isHost ?? false },
     game,
+    gameId: g?.id,
     history: hist.map((h) => ({ round: h.round, winner: h.winnerName, points: h.points, at: h.finishedAt.toISOString() })),
     idleMs,
     currentConnected,

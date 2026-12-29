@@ -1,6 +1,9 @@
 'use client';
 import type { CSSProperties } from 'react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { gsap } from 'gsap';
+import { prismMotion } from '@/lib/prism-motion';
+import { arenaCursor, readArenaEvents } from '@/lib/arena-events';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
 import { PRISM_ENERGY, PrismScenery, PrismDirection, PrismPortrait, PrismFlight, prismSeats } from './PrismArena';
@@ -18,7 +21,12 @@ const sortHand = (h: Card[]) =>
 
 type Picker = null | { card: Card; mode: 'color' | 'target'; color?: Color };
 
-export function GameTable({ view, act, notify, pendingAction }: { view: RoomView; act: ActFn; notify: (m: string) => void; pendingAction: string | null }) {
+type GameTableProps = { view: RoomView; act: ActFn; notify: (m: string) => void; pendingAction: string | null };
+export function GameTable(props: GameTableProps) {
+  // Same-number rematches must reset round-local timers, cards and overlays.
+  return <ArenaRound key={props.view.gameId ?? props.view.game?.round} {...props}/>;
+}
+function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const g = view.game!;
   const me = g.me;
   const isHost = view.me.isHost;
@@ -39,7 +47,9 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const [showGameIntro, setShowGameIntro] = useState(false);
   const previousGamePhase = useRef<string | null>(null);
   const previousGameRound = useRef(g.round);
-  const lastEvent = useRef<number>(g.events.length ? g.events[g.events.length - 1].n : 0);
+  const eventCursor = useRef(arenaCursor(g));
+  const newestEvent = g.events.at(-1)?.n ?? 0;
+  const handKey = me.hand.map(c=>c.id).join(',');
   const prevTurnMine = useRef(false);
   const knownCards = useRef<Set<number> | null>(null);
   // Hand exchanges (7 / 0) replace many card IDs at once; they are not card draws.
@@ -55,13 +65,14 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
   const flashTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const toastTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const shakeTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  useEffect(()=>()=>{clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);},[]);
+  const freshTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>()=>{clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);},[]);
 
   // A long hand remains a normal native scrolling region, not a compressed pile.
   useEffect(()=>{
     const el=handScroll.current;
     if(!el)return;
-    const sync=()=>setHandEdges({left:el.scrollLeft>3,right:el.scrollLeft+el.clientWidth<el.scrollWidth-3});
+    const sync=()=>{const left=el.scrollLeft>3,right=el.scrollLeft+el.clientWidth<el.scrollWidth-3;setHandEdges(old=>old.left===left&&old.right===right?old:{left,right});};
     sync();
     el.addEventListener('scroll',sync,{passive:true});
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(sync):undefined;
@@ -96,7 +107,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
     }
     previousGamePhase.current = g.phase;
     previousGameRound.current = g.round;
-  }, [g.phase, g.round, g.turn, g.events]);
+  }, [g.phase, g.round, g.turn, newestEvent]);
 
   useEffect(() => {
     if (!showGameIntro) return;
@@ -106,15 +117,25 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   // ----- react to new server events: sounds, toasts, flashes -----
   useEffect(() => {
-    const fresh = g.events.filter((e) => e.n > lastEvent.current);
+    const batch = readArenaEvents(eventCursor.current, g);
+    eventCursor.current = batch.next;
+    if (batch.reset) {
+      clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);
+      setFlightEvent(null);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
+      knownCards.current=null;
+      setPicker(null);
+    }
+    const handChanged=knownCards.current!==null&&(knownCards.current.size!==me.hand.length||me.hand.some(c=>!knownCards.current!.has(c.id)));
+    if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;return;}
+    const fresh = batch.fresh;
     if (!fresh.length) return;
-    lastEvent.current = fresh[fresh.length - 1].n;
     if (fresh.some((e) => e.type === 'swap' || e.type === 'rotate')) {
-      skipNextHandAnimation.current = true;
+      skipNextHandAnimation.current = handChanged;
     }
     let latestFlash: {text:string;kind:string}|null=null;
-    for (const e of fresh) {
-      switch (e.type) {
+    const sounded=new Set<string>();
+    for (const e of fresh.slice(-5)) {
+      if(!sounded.has(e.type)) switch (e.type) {
         case 'play': sfx.play(); break;
         case 'draw': case 'caught': sfx.draw(); break;
         case 'penalty': sfx.penalty(); break;
@@ -123,10 +144,15 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
         case 'eliminated': case 'left': sfx.out(); break;
         case 'win': sfx.win(); break;
       }
+      sounded.add(e.type);
       if (e.type === 'swap' || e.type === 'rotate') latestFlash={ text: e.type === 'swap' ? 'Hands swapped' : 'Pass your hands', kind: e.type };
       if(e.type==='reverse')latestFlash={text:'Direction reversed',kind:'reverse'};
       if(e.type==='skip')latestFlash={text:'Turn skipped',kind:'skip'};
       if(e.type==='uno')latestFlash={text:'UNO!',kind:'uno'};
+      if(e.type==='penalty'){
+        latestFlash={text:e.text,kind:'caught'};
+        setShake(true);clearTimeout(shakeTimer.current);shakeTimer.current=setTimeout(()=>setShake(false),400);
+      }
       if (e.type === 'eliminated') {
         latestFlash={text:e.text,kind:'out'};
         setShake(true);
@@ -136,18 +162,18 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       if(e.type==='roulette')latestFlash={text:'Color roulette',kind:'roulette'};
       if(e.type==='caught')latestFlash={text:'UNO caught!',kind:'caught'};
     }
-    const moved=[...fresh].reverse().find(e=>(e.type==='play'&&e.card||e.type==='draw')&&e.player);
+    const moved=batch.movement;
     if(moved){setFlightEvent(moved);setPulse(String(moved.n));}
     if(latestFlash){setFlash(latestFlash);clearTimeout(flashTimer.current);flashTimer.current=setTimeout(()=>setFlash(null),1500);}
     const keep=fresh.filter(e=>e.type!=='start'&&e.type!=='color');
     if(keep.length){setToasts(keep.slice(-2));clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToasts([]),3400);}
-  }, [g.events]);
+  }, [newestEvent, g.round, g.turn, g.phase]);
 
   // your-turn ping + haptics
   useEffect(() => {
     if (myTurn && !prevTurnMine.current && !over) {
-      sfx.turn();
-      try { navigator.vibrate?.(60); } catch {}
+      if(!document.hidden)sfx.turn();
+      try { if(!document.hidden&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)navigator.vibrate?.(60); } catch {}
     }
     prevTurnMine.current = myTurn;
   }, [myTurn, over]);
@@ -160,6 +186,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       // without scheduling dozens of simultaneous deal animations.
       skipNextHandAnimation.current = false;
       knownCards.current = ids;
+      clearTimeout(freshTimer.current);
       setFresh(new Set());
       return;
     }
@@ -167,17 +194,41 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
       const added = new Set([...ids].filter((id) => !knownCards.current!.has(id)));
       if (added.size && added.size <= 12) {
         setFresh(added);
-        const t = setTimeout(() => setFresh(new Set()), 700);
-        knownCards.current = ids;
-        return () => clearTimeout(t);
+        clearTimeout(freshTimer.current);
+        freshTimer.current=setTimeout(()=>setFresh(new Set()),550);
       }
     }
     knownCards.current = ids;
-  }, [me.hand]);
+  }, [handKey]);
 
+  useEffect(()=>{
+    if(picker&&(!myTurn||over||!me.playable.includes(picker.card.id)))setPicker(null);
+  },[myTurn,over,me.playable,picker]);
   const myIdx = g.players.findIndex((p) => p.id === me.id);
   const opponents = myIdx >= 0 ? [...g.players.slice(myIdx + 1), ...g.players.slice(0, myIdx)] : g.players;
-  const hand = useMemo(() => sortHand(me.hand), [me.hand]);
+  const hand = useMemo(() => sortHand(me.hand), [handKey]);
+  useLayoutEffect(()=>{
+    const root=arenaRef.current, overlay=root?.querySelector('.game-start-intro'), title=root?.querySelector('.game-start-title');
+    if(!root||!overlay||!title||!showGameIntro)return;
+    return prismMotion(root,()=>{
+      gsap.timeline().fromTo(overlay,{opacity:0},{opacity:1,duration:.17,ease:'power2.out'})
+        .fromTo(title,{scale:.72,opacity:0},{scale:1,opacity:1,duration:.38,ease:'back.out(1.45)'},'<')
+        .to(overlay,{opacity:0,duration:.28,ease:'power2.in'},'+=.34');
+    });
+  },[showGameIntro]);
+  useLayoutEffect(()=>{
+    const root=arenaRef.current;
+    if(!root||!fresh.size)return;
+    const cards=root.querySelectorAll('.arena-hand .ucard.animate-dealIn');
+    return prismMotion(root,()=>{
+      gsap.fromTo(cards,{opacity:.22,y:-20,scale:.91},{opacity:1,y:0,scale:1,duration:.28,stagger:.025,ease:'power2.out',clearProps:'transform,opacity'});
+    });
+  },[fresh]);
+  useLayoutEffect(()=>{
+    const root=arenaRef.current, el=root?.querySelector('.prism-event-banner');
+    if(!root||!el||!flash)return;
+    return prismMotion(root,()=>{gsap.fromTo(el,{opacity:0,scale:.85},{opacity:1,scale:1,duration:.23,ease:'back.out(1.3)',clearProps:'transform,opacity'});});
+  },[flash]);
   const currentName = g.players.find((p) => p.isCurrent)?.name ?? '';
   const vulnerable = g.players.find((p) => p.id === g.unoVuln);
 
@@ -248,7 +299,7 @@ export function GameTable({ view, act, notify, pendingAction }: { view: RoomView
 
   return (
     <main ref={arenaRef} className={`game-arena game-arena-prism ${shake ? 'prism-impact' : ''}`} data-turn={myTurn&&!over?'mine':'other'} style={{'--prism-energy':energy} as CSSProperties}>
-      <PrismScenery color={g.color} pending={g.pending} pulse={pulse}/>
+      <PrismScenery color={g.color} pending={g.pending} pulse={pulse} impact={shake}/>
       <div className={`game-start-intro ${showGameIntro ? 'is-visible' : ''}`} aria-hidden="true">
         <span className="game-start-title">GAME ON</span>
         <span className="game-start-subtitle">ROUND {g.round}</span>
