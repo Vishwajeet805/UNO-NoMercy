@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HAND_FAN_CAPACITY, planHand } from '../../src/lib/hand-layout';
+import { HAND_FAN_CAPACITY, nextPlayableCard, planHand } from '../../src/lib/hand-layout';
 
 test('one fan through 18 cards, second fan through 36, and a safe third when needed',()=>{
   for(const [count,layers] of [[0,1],[1,1],[10,1],[18,1],[19,2],[24,2],[34,2],[36,2],[37,3],[39,3]]) {
@@ -28,4 +28,19 @@ test('rear layer can disappear without changing surviving card slot indices',()=
   assert.deepEqual(front.map(({z,...s})=>s),back.slice(0,18).map(({z,...s})=>s));
   assert.equal(back[18].layer,1);
   assert.equal(back[18].angle,0);
+});
+
+
+test('navigator cycles only in visual order, wraps, and tolerates stale/missing cards',()=>{
+  const ids=[19,3,88,12];
+  assert.equal(nextPlayableCard(ids,null,1),19);
+  assert.equal(nextPlayableCard(ids,19,1),3);
+  assert.equal(nextPlayableCard(ids,12,1),19);
+  assert.equal(nextPlayableCard(ids,19,-1),12);
+  assert.equal(nextPlayableCard(ids,999,-1),12);
+  assert.equal(nextPlayableCard(ids,999,1),19);
+  assert.equal(nextPlayableCard(ids,88,'first'),19);
+  assert.equal(nextPlayableCard(ids,19,'last'),12);
+  assert.equal(nextPlayableCard([],3,1),null);
+  assert.equal(nextPlayableCard([3],3,-1),3);
 });
