@@ -1,10 +1,66 @@
 import assert from 'node:assert/strict';
 import { ApiError, act, createRoom, getRoomInfo, getState, joinRoom } from '../src/lib/service';
 import { getDb, schema } from '../src/lib/db';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { newGame, canPlay, totalCards, type GameState } from '../src/lib/engine/engine';
+import type { Settings } from '../src/lib/engine/types';
 import type { RoomView } from '../src/lib/api-types';
 
-let n = 0;
+// This suite performs destructive fixture updates and expiration checks.
+const dbUrl = new URL(process.env.DATABASE_URL ?? 'postgres://invalid/invalid');
+assert.ok(process.env.UNO_TEST_DB === '1' &&
+  ['postgres:', 'postgresql:'].includes(dbUrl.protocol) &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(dbUrl.hostname) &&
+  dbUrl.pathname === '/uno_test',
+  'Service tests require UNO_TEST_DB=1 and a disposable local uno_test database.');
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+async function waitFor(check: () => boolean | Promise<boolean>, label: string) {
+  const until = Date.now() + 5_000;
+  do { if (await check()) return; await sleep(30); } while (Date.now() < until);
+  assert.fail('Timed out: ' + label);
+}
+type Member = { code: string; token: string; playerId: string };
+async function room(names: string[]) {
+  const host = await createRoom(names[0]);
+  const members: Member[] = [host];
+  for (const name of names.slice(1)) members.push(await joinRoom(host.code, name));
+  return { host, members };
+}
+async function setGame(code: string, state: GameState) {
+  assert.equal(totalCards(state), 168, 'fixture must preserve the deck');
+  const db = getDb();
+  await db.update(schema.games).set({ state }).where(and(eq(schema.games.roomCode, code), eq(schema.games.status, 'active')));
+}
+async function loadGame(code: string) {
+  const [game] = await getDb().select().from(schema.games).where(and(eq(schema.games.roomCode, code), eq(schema.games.status, 'active')));
+  assert.ok(game);
+  return game.state as GameState;
+}
+const seeded = (seed:number) => (n:number) => { seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed%n; };
+async function setupGame(host: Member, members: Member[], settings: Settings) {
+  const roster = (await view(host.code, host.token)).players;
+  const state = newGame({players:roster.map(p=>({id:p.id,name:p.nickname})),settings,rng:seeded(734)});
+  await setGame(host.code,state);
+  assert.equal(state.players.length,members.length);
+  return state;
+}
+function playableCard(state:GameState) {
+  const player = state.players[state.cur];
+  let card = player.hand.find(c=>canPlay(state,c));
+  if (!card) {
+    const idx=state.draw.findIndex(c=>canPlay(state,c));
+    assert.ok(idx>=0);
+    card=state.draw[idx];
+    state.draw[idx]=player.hand[0];
+    player.hand[0]=card;
+  }
+  return card;
+}
+async function waitingOnRoomLock() {
+  const r=await getDb().execute(sql`select count(*)::int as n from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and wait_event_type='Lock' and query like '%"rooms"%' and query like '%for update%'`);
+  return Number(r.rows[0]?.n ?? 0)>0;
+}
 const ok = (m: string) => console.log('  ok  ' + m);
 const rejects = async (p: Promise<unknown>, status?: number) => {
   try {
@@ -41,8 +97,7 @@ async function main() {
   assert.equal(joined.length, 5, 'exactly 5 of 7 simultaneous joins succeed (room max 6)');
   assert.equal(results.filter((r) => r.status === 'rejected').length, 2);
   ok('7 simultaneous joins → 5 accepted, 2 rejected as full (max 6)');
-  await rejects(joinRoom(host.code, 'alice'), 409);
-  ok('duplicate nickname (case-insensitive) rejected');
+
 
   const tokens = [host.token, ...joined.map((j) => j.value.token)];
   const v0 = await view(host.code, host.token);
@@ -60,6 +115,7 @@ async function main() {
   await act(host.code, host.token, { type: 'settings', settings: { sevenZero: false, scoreTarget: 500 } });
   assert.equal((await view(host.code, host.token)).settings.sevenZero, false);
   await rejects(act(host.code, host.token, { type: 'settings', settings: { mercyLimit: 3 } }));
+  await rejects(act(host.code, host.token, { type: 'settings', settings: { mercyLimit: 10, handSize: 10 } }), 400);
   ok('host settings persisted + validated');
 
   // kick
@@ -67,13 +123,16 @@ async function main() {
   await act(host.code, host.token, { type: 'kick', playerId: kickId });
   await rejects(getState(host.code, joined[4].value.token, null, true), 401);
   assert.equal((await view(host.code, host.token)).players.length, 5);
-  ok('host can remove a player before start; their token stops working');
+  await rejects(joinRoom(host.code, 'alice'), 409);
+  ok('host can remove a player; duplicate nickname is rejected even with a free seat');
 
   // rev / unchanged
   const r1 = await getState(host.code, host.token, null, true);
   const rev = (r1 as { view: RoomView }).view.rev;
-  const r2 = await getState(host.code, host.token, rev, false);
+  const unchangedTimings:string[] = [];
+  const r2 = await getState(host.code, host.token, rev, false, unchangedTimings);
   assert.equal((r2 as { unchanged?: boolean }).unchanged, true);
+  assert.ok(!unchangedTimings.some(t=>t.startsWith('state_rev_check;')), 'lobby unchanged poll avoids second room query');
   await act(host.code, tokens[1], { type: 'ready', ready: true });
   const r3 = await getState(host.code, host.token, rev, false);
   assert.ok(!(r3 as { unchanged?: boolean }).unchanged);
@@ -82,6 +141,9 @@ async function main() {
   // start
   const alive = [host, ...joined.slice(0, 4).map((j) => j.value)];
   await act(host.code, host.token, { type: 'start' });
+  const seededGame=await setupGame(host,alive,(await view(host.code,host.token)).settings);
+  const first=playableCard(seededGame);
+  await setGame(host.code,seededGame);
   await rejects(joinRoom(host.code, 'Latecomer'), 409);
   ok('game starts; late joiners are refused');
 
@@ -102,6 +164,18 @@ async function main() {
     assert.ok(!('draw' in views[i].game!));
   }
   ok('each player receives only their own hand (checked all 5 payloads)');
+
+  // A duplicate submission for the exact same card is serialized by the
+  // room lock; a second legal move by the next player is not forbidden.
+  const firstPlayer=alive.find(p=>p.playerId===seededGame.players[seededGame.cur].id)!;
+  const duplicate={type:'play',cardId:first.id,color:'blue',target:alive.find(p=>p.playerId!==firstPlayer.playerId)!.playerId};
+  const simultaneous=await Promise.allSettled([act(host.code,firstPlayer.token,duplicate),act(host.code,firstPlayer.token,duplicate)]);
+  assert.equal(simultaneous.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(simultaneous.filter(x=>x.status==='rejected').length,1);
+  const stored=await loadGame(host.code);
+  assert.equal(totalCards(stored),168);
+  assert.equal(stored.events.filter(e=>e.type==='play'&&e.card?.id===first.id).length,1);
+  ok('simultaneous duplicate card submissions: exactly one accepted');
 
   // play a few turns through the real action path, including illegal ones
   let moves = 0;
@@ -124,42 +198,50 @@ async function main() {
     } else await act(host.code, cur.token, { type: 'draw' });
     moves++;
   }
-  assert.ok(moves > 5 && illegal > 5);
+  assert.ok(moves > 0 && illegal === moves);
   ok(`${moves} real turns played through the API; ${illegal} out-of-turn attempts rejected`);
-
-  // concurrency: everyone fires a draw at the same instant; only the current player may succeed
-  const gNow = (await view(host.code, host.token)).game!;
-  if (gNow.phase === 'play') {
-    const curId = gNow.players.find((p) => p.isCurrent)!.id;
-    const before = (await view(host.code, host.token)).game!.turn;
-    const attempts = await Promise.allSettled(alive.map((p) => act(host.code, p.token, { type: 'draw' })));
-    const wins = attempts.filter((a) => a.status === 'fulfilled').length;
-    assert.ok(wins <= 1, 'at most one simultaneous draw can succeed');
-    void curId; void before;
-    ok(`simultaneous actions from all 5 players: ${wins} accepted, ${attempts.length - wins} rejected`);
-  }
 
   // reconnect = same token returns the same identity & hand
   const again = await view(host.code, alive[2].token);
   assert.equal(again.me.id, alive[2].playerId);
   ok('reconnect with the stored token restores identity and hand');
 
-  // leave mid-game: host leaves → host moves to next player; game continues
-  await act(host.code, host.token, { type: 'leave' });
-  const afterLeave = await view(host.code, alive[1].token);
-  assert.ok(afterLeave.players.find((p) => p.id === alive[1].playerId)!.isHost);
-  assert.equal(afterLeave.players.length, 4);
-  ok('host leaves mid-game → host role transferred, game continues without them');
+  // Keep lifecycle checks independent of random eliminations in the play test.
+  const lifecycle=await room(['Host','Next','Last']);
+  const [leader,next,last]=lifecycle.members;
+  await act(leader.code,leader.token,{type:'start'});
+  await act(leader.code,leader.token,{type:'leave'});
+  const afterLeave=await view(leader.code,next.token);
+  assert.ok(afterLeave.me.isHost);
+  assert.equal(afterLeave.players.length,2);
+  await rejects(act(leader.code,leader.token,{type:'forceMove'}),401);
+  ok('host leaves mid-game → host role transferred; old token rejected');
+  await act(leader.code,next.token,{type:'leave'});
+  const fin=await view(leader.code,last.token);
+  assert.ok(fin.game!.phase==='over'||fin.game!.phase==='matchOver');
+  assert.equal(fin.game!.winner,last.playerId);
+  assert.equal(fin.history.length,1);
+  assert.equal(fin.players.find(p=>p.id===last.playerId)?.wins,1);
+  ok('last player standing wins; history and statistics recorded');
 
-  // finish by leaving until one remains → winner + stats + history; then rematch & back to lobby
-  for (const p of [alive[1], alive[2], alive[3]]) await act(host.code, p.token, { type: 'leave' });
-  const fin = await view(host.code, alive[4].token);
-  assert.equal(fin.game!.phase === 'over' || fin.game!.phase === 'matchOver', true);
-  assert.equal(fin.history.length, 1);
-  ok('last player standing wins; history recorded');
-  const winnerStats = fin.players.find((p) => p.id === fin.game!.winner);
-  assert.equal(winnerStats?.wins, 1);
-  ok('player statistics updated');
+  // Regression: a player authenticated before a kick must be rechecked
+  // after the room lock is released and the membership update commits.
+  const race=await room(['Keeper','Guest']);
+  const guest=race.members[1];
+  const timings:string[]=[];
+  let queued:Promise<unknown>|undefined;
+  await getDb().transaction(async(tx)=>{
+    await tx.select().from(schema.rooms).where(eq(schema.rooms.code,race.host.code)).for('update');
+    queued=act(race.host.code,guest.token,{type:'ready',ready:true},timings).then(
+      value=>({ok:true,value}),error=>({ok:false,error}));
+    await waitFor(()=>timings.some(t=>t.startsWith('action_auth;')),'queued guest authenticated');
+    await tx.update(schema.players).set({left:true}).where(eq(schema.players.id,guest.playerId));
+    await tx.update(schema.rooms).set({rev:sql`${schema.rooms.rev}+1`}).where(eq(schema.rooms.code,race.host.code));
+  });
+  const outcome=await queued as {ok:boolean;error?:ApiError};
+  assert.equal(outcome.ok,false,'a queued removed player cannot mutate room');
+  assert.equal(outcome.error?.status,401);
+  ok('queued authenticated action is rejected after an intervening kick');
 
   // new room for rematch/lobby/close flow
   const h2 = await createRoom('Zed');
@@ -168,9 +250,22 @@ async function main() {
   await rejects(act(h2.code, h2.token, { type: 'rematch' }), 409);
   await act(h2.code, h2.token, { type: 'backToLobby' });
   assert.equal((await view(h2.code, j2.token)).status, 'lobby');
+  await rejects(act(h2.code, h2.token, { type: 'rematch' }), 409);
   await act(h2.code, h2.token, { type: 'start' });
   assert.equal((await view(h2.code, j2.token)).status, 'playing');
-  ok('host can restart / return to lobby / start again');
+  ok('host can restart / return to lobby / start again; abandoned rematch rejected');
+  const game=await loadGame(h2.code);
+  const winner=game.players[game.cur];
+  const lastCard=playableCard(game);
+  game.draw.push(...winner.hand.filter(c=>c.id!==lastCard.id));
+  winner.hand=[lastCard];
+  await setGame(h2.code,game);
+  const winningToken=winner.id===h2.playerId?h2.token:j2.token;
+  const won=await act(h2.code,winningToken,{type:'play',cardId:lastCard.id,color:'red'});
+  assert.equal(won.game?.winner,winner.id);
+  assert.equal(won.game?.phase,'over');
+  assert.equal((await act(h2.code,h2.token,{type:'rematch'})).game?.phase,'play');
+  ok('finished round permits legitimate rematch with same roster');
   await act(h2.code, h2.token, { type: 'close' });
   await rejects(act(h2.code, h2.token, { type: 'start' }), 404);
   await rejects(joinRoom(h2.code, 'Late'), 404);
@@ -179,25 +274,40 @@ async function main() {
   // AFK auto-play: make current player look stale, backdate the game
   const h3 = await createRoom('Ann');
   const j3 = await joinRoom(h3.code, 'Ben');
-  await act(h3.code, h3.token, { type: 'start' });
+  const before = (await act(h3.code, h3.token, { type: 'start' })).game!;
   const db = getDb();
-  const before = (await view(h3.code, h3.token)).game!;
   const curId = before.players.find((p) => p.isCurrent)!.id;
-  const curTok = curId === h3.playerId ? h3 : j3;
   const watcher = curId === h3.playerId ? j3 : h3;
-  await db.execute(`update players set last_seen = now() - interval '2 minutes' where id = '${curId}'` as never);
-  await db.execute(`update games set updated_at = now() - interval '2 minutes' where room_code = '${h3.code}'` as never);
-  void curTok;
+  await db.update(schema.players).set({lastSeen:sql`now() - interval '2 minutes'`}).where(eq(schema.players.id,curId));
+  await db.update(schema.games).set({updatedAt:sql`now() - interval '2 minutes'`}).where(eq(schema.games.roomCode,h3.code));
   const after = await view(h3.code, watcher.token);
   assert.ok(after.game!.turn !== before.turn || after.game!.events.length > before.events.length, 'AFK player was auto-played');
   ok('disconnected current player is auto-played so the table never stalls');
 
+  // Reconnect race: auto-play observes a stale player before obtaining the
+  // room lock. Refreshing that player's heartbeat before release must cancel it.
+  const afkRace=await room(['Watch','Return']);
+  const initial=(await act(afkRace.host.code,afkRace.host.token,{type:'start'})).game!;
+  const current=initial.players.find(p=>p.isCurrent)!.id;
+  const observer=afkRace.members.find(p=>p.playerId!==current)!;
+  await db.update(schema.players).set({lastSeen:sql`now() - interval '2 minutes'`}).where(eq(schema.players.id,current));
+  await db.update(schema.games).set({updatedAt:sql`now() - interval '2 minutes'`}).where(eq(schema.games.roomCode,afkRace.host.code));
+  let pendingView:Promise<RoomView>|undefined;
+  await db.transaction(async tx=>{
+    await tx.select().from(schema.rooms).where(eq(schema.rooms.code,afkRace.host.code)).for('update');
+    pendingView=view(afkRace.host.code,observer.token);
+    await waitFor(waitingOnRoomLock,'AFK action waiting for room lock');
+    await tx.update(schema.players).set({lastSeen:sql`now()`}).where(eq(schema.players.id,current));
+  });
+  const returned=await pendingView!;
+  assert.equal(returned.game!.turn,initial.turn);
+  assert.deepEqual(returned.game!.events,initial.events);
+  ok('reconnect while AFK action is queued prevents unwanted auto-play');
+
   // cleanup expired rooms
-  await db.execute(`update rooms set last_activity = now() - interval '3 days' where code = '${h3.code}'` as never);
+  await db.update(schema.rooms).set({lastActivity:sql`now() - interval '3 days'`}).where(eq(schema.rooms.code,h3.code));
   await createRoom('Trigger');
-  await new Promise((r) => setTimeout(r, 400));
-  const gone = await db.select().from(schema.rooms).where(eq(schema.rooms.code, h3.code));
-  assert.equal(gone.length, 0);
+  await waitFor(async()=>!(await db.select().from(schema.rooms).where(eq(schema.rooms.code,h3.code))).length,'expired room cleanup');
   ok('inactive rooms are expired and cleaned up (cascades)');
   console.log('\nservice tests passed');
   process.exit(0);

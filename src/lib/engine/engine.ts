@@ -111,6 +111,7 @@ export interface NewGameOpts {
 export function newGame(o: NewGameOpts): GameState {
   const rng = o.rng ?? secureRng;
   if (o.players.length < 2 || o.players.length > 6) throw new GameError('Need 2-6 players');
+  if (o.settings.handSize >= o.settings.mercyLimit) throw new GameError('Starting hand must be smaller than the mercy limit.');
   const round = o.round ?? 1;
   const draw = shuffle(buildDeck(), rng);
   const players: PlayerG[] = o.players.map((p) => ({
@@ -424,12 +425,13 @@ function takePenalty(s: GameState, victim: PlayerG, n: number, rng: Rng) {
 export function drawAction(s: GameState, playerId: string, rng: Rng = secureRng) {
   if (s.phase === 'roulette') throw new GameError('Waiting for the roulette colour to be chosen.');
   const p = currentPlayer(s, playerId);
-  s.unoVuln = null;
   if (s.pending > 0) {
+    s.unoVuln = null;
     takePenalty(s, p, s.pending, rng);
     return;
   }
   if (p.hand.some((c) => canPlay(s, c))) throw new GameError('You have a playable card — you must play it.');
+  s.unoVuln = null;
   // Draw until a playable card shows up; that card must then be played.
   let drawn = 0;
   let found = false;
@@ -472,6 +474,7 @@ export function callUno(s: GameState, playerId: string) {
   if (!p || p.eliminated) throw new GameError('Not in the game.');
   if (s.phase === 'over' || s.phase === 'matchOver') throw new GameError('The round is over.');
   if (p.hand.length > 2) throw new GameError('You can only call UNO with 1–2 cards.');
+  if (p.unoCalled) throw new GameError('You already called UNO for this hand.');
   p.unoCalled = true;
   if (s.unoVuln === p.id) s.unoVuln = null;
   log(s, 'uno', `${p.name} shouts UNO!`, { player: p.id });

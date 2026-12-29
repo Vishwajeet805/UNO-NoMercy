@@ -84,6 +84,11 @@ test('deal: 7 cards each, starter is a number card, 168 cards total', () => {
     assert.equal(totalCards(s), 168);
   }
 });
+test('starting deal cannot eliminate every player at the mercy limit', () => {
+  throws(() => game(3, { handSize: 10, mercyLimit: 10 }));
+  const s = game(3, { handSize: 9, mercyLimit: 10 });
+  assert.ok(s.players.every(p => p.hand.length < s.settings.mercyLimit));
+});
 
 console.log('Matching & basic actions');
 test('colour / number / symbol matching; wilds always playable', () => {
@@ -345,6 +350,26 @@ test('window closes once the next player acts', () => {
 });
 
 console.log('Security / views');
+test('rejected draw does not close another player’s UNO catch window', () => {
+  const s = game(3);
+  setup(s, [[num('red', 2), num('blue', 3)], [num('green', 9)]], num('red', 1));
+  s.unoVuln = 'p1';
+  const before = JSON.stringify(s);
+  throws(() => drawAction(s, 'p0'));
+  assert.equal(JSON.stringify(s), before);
+  catchUno(s, 'p0', lcg(1));
+  assert.equal(s.unoVuln, null);
+});
+test('duplicate UNO declarations are rejected without changing event sequence or state', () => {
+  const s = game(3);
+  setup(s, [[num('red', 2), num('blue', 3)]], num('red', 1));
+  callUno(s, 'p0');
+  const before = JSON.stringify(s);
+  throws(() => callUno(s, 'p0'));
+  assert.equal(JSON.stringify(s), before);
+  playCard(s, 'p0', s.players[0].hand[0].id);
+  assert.equal(s.unoVuln, null, 'valid declaration still protects one-card hand');
+});
 test("a player's view never contains other hands or the draw pile", () => {
   const s = game(4);
   const v = viewFor(s, 'p1');

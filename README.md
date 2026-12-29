@@ -212,7 +212,14 @@ npm run typecheck
 npm run build
 ~~~
 
-Additional integration and multi-browser test scripts are documented in the repository where available. Database-backed tests require a PostgreSQL database configured for the test environment; browser tests require their Playwright setup.
+The isolated multiplayer integration workflow runs the schema migration and service tests against a temporary PostgreSQL 16 service on every PR to main. For local service testing, use an empty disposable PostgreSQL database called `uno_test` on localhost, configure `DATABASE_URL` to point to that database, and set `UNO_TEST_DB=1` before running:
+
+```bash
+node --import tsx scripts/migrate.ts
+node --import tsx tests/service.test.ts
+```
+
+The service suite creates, backdates and expires test rooms; it refuses non-local or non-test database targets. Never point it at a production database. Browser tests require their Playwright setup.
 
 ## ☁️ Deployment
 
