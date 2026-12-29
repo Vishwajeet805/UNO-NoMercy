@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { prismMotion } from '@/lib/prism-motion';
-import { planHand } from '@/lib/hand-layout';
+import { nextPlayableCard, planHand } from '@/lib/hand-layout';
 import { arenaCursor, readArenaEvents } from '@/lib/arena-events';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
@@ -70,6 +70,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const [pulse, setPulse] = useState('');
   const arenaRef = useRef<HTMLElement>(null);
   const handScroll = useRef<HTMLDivElement>(null);
+  const lastLocated = useRef<number|null>(null);
   const [handEdges,setHandEdges] = useState({left:false,right:false});
   const flashTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const toastTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
@@ -242,6 +243,30 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const opponents = myIdx >= 0 ? [...g.players.slice(myIdx + 1), ...g.players.slice(0, myIdx)] : g.players;
   const hand = useMemo(() => sortHand(me.hand), [handKey]);
   const handPlan = useMemo(() => planHand(hand.length), [hand.length]);
+  // Only the server-provided legal IDs are navigable. Keep the fan order,
+  // including rear layers, and never send an action from the locator itself.
+  const legalIds=hand.filter(c=>me.playable.includes(c.id)).map(c=>c.id);
+  const canLocate=myTurn&&!over&&!me.eliminated&&g.phase==='play'&&!actionBusy&&!picker&&legalIds.length>0;
+  useEffect(()=>{lastLocated.current=null;},[g.round,g.turn,currentPlayerId]);
+  function locatePlayable(step:1|-1|'first'|'last', anchor=lastLocated.current) {
+    const scroll=handScroll.current;
+    if(!canLocate||!scroll)return;
+    const id=nextPlayableCard(legalIds,anchor,step);
+    if(id===null)return;
+    const slot=scroll.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
+    const card=slot?.querySelector<HTMLElement>('.ucard.playable');
+    if(!slot||!card)return;
+    lastLocated.current=id;
+    card.focus({preventScroll:true});
+    // Center the hand's horizontal viewport; reveal vertically only when
+    // a short screen actually clips the focused card.
+    const rect=slot.getBoundingClientRect(),clip=scroll.getBoundingClientRect();
+    if(rect.left<clip.left+8||rect.right>clip.right-8){
+      scroll.scrollTo({left:scroll.scrollLeft+rect.left-clip.left-(clip.width-rect.width)/2,behavior:'instant'});
+    }
+    const visible=card.getBoundingClientRect();
+    if(visible.top<0||visible.bottom>window.innerHeight)card.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  }
   const previousHandLayout = useRef<{width:number;height:number;positions:Map<string,{x:number;y:number}>}|null>(null);
   // Keep DOM keys across layer boundaries (18/19 and 36/37). Animate only
   // surviving slots that actually moved; the existing deal effect handles new cards.
@@ -425,6 +450,9 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
             <span className="prism-turn-dot"><ArenaIcon name={g.pending>0?'warning':'bolt'} size={19}/></span>
             <div><b>{turnText}</b><span>{actionBusy?(pendingAction==='draw'?'Drawing card…':pendingAction==='play'?'Playing card…':'Processing move…'):banner===turnText||!banner?(myTurn&&!over?'Choose a matching card':''):banner}</span></div>
           </div>
+          {myTurn&&!over&&!me.eliminated&&g.phase==='play'&&legalIds.length>0&&(hand.length>18||handEdges.left||handEdges.right)&&<button
+            className="prism-action prism-locate" disabled={!canLocate} onClick={()=>locatePlayable(1)}
+            aria-label="Find playable card" title="Find next playable card; use arrow keys to cycle"><ArenaIcon name="cards" size={17}/>Find playable <span>{legalIds.length}</span></button>}
           {!me.eliminated&&me.hand.length<=2&&!over&&<button disabled={actionBusy||g.players.some(p=>p.id===me.id&&p.unoCalled)} className={`prism-action ${me.hand.length===1?'prism-action-uno':'prism-action-secondary'}`} onClick={()=>act({type:'uno'})}>{g.players.some(p=>p.id===me.id&&p.unoCalled)?'UNO called':'UNO!'}</button>}
           {vulnerable&&vulnerable.id!==me.id&&!me.eliminated&&!over&&<button disabled={actionBusy} className="prism-action prism-action-catch" onClick={()=>act({type:'catch'})}>Catch {vulnerable.name}!</button>}
           {isHost&&!over&&!myTurn&&view.idleMs>20_000&&<button disabled={actionBusy} className="prism-action prism-action-secondary" onClick={()=>act({type:'forceMove'})}>{view.currentConnected?`Nudge ${currentName}`:`${currentName} is offline — skip`}</button>}
@@ -436,7 +464,19 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
             <div className="prism-local-info"><b title={nickname}>{nickname} <small>YOU</small></b><span>{me.hand.length} card{me.hand.length===1?'':'s'} · {me.playable.length} playable</span>
             {me.hand.length>=g.settings.mercyLimit-5&&!me.eliminated&&<span className="arena-mercy"><ArenaIcon name="warning" size={14}/>{g.settings.mercyLimit-me.hand.length} from knockout</span>}</div>
           </div>
-          <div className="arena-hand-scroll" ref={handScroll}>
+          <div className="arena-hand-scroll" ref={handScroll}
+            onFocusCapture={e=>{
+              const slot=(e.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
+              if(slot&&legalIds.includes(Number(slot.dataset.cardId)))lastLocated.current=Number(slot.dataset.cardId);
+            }}
+            onKeyDown={e=>{
+              const slot=(e.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
+              if(!slot||!canLocate)return;
+              const step=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:e.key==='Home'?'first':e.key==='End'?'last':null;
+              if(step===null)return;
+              e.preventDefault();
+              locatePlayable(step,Number(slot.dataset.cardId));
+            }}>
             <div className="arena-hand-cards" data-fan="true" data-layers={handPlan.layers}
                  style={{'--fan-largest-gaps':handPlan.largestGaps,'--fan-extra-layers':handPlan.layers-1} as CSSProperties}>
               {hand.map((c,i)=>{

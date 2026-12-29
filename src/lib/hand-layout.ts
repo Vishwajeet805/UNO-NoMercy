@@ -18,3 +18,15 @@ export function planHand(count: number) {
   });
   return { layers, largestGaps, slots };
 }
+
+
+/** Navigation follows the visible, sorted fan, never the network array order.
+ * Missing or stale anchors restart at the appropriate boundary. */
+export function nextPlayableCard(ids: readonly number[], anchor: number|null, step: 1|-1|'first'|'last'): number|null {
+  if (!ids.length) return null;
+  if (step === 'first') return ids[0];
+  if (step === 'last') return ids[ids.length-1];
+  const index=anchor===null?-1:ids.indexOf(anchor);
+  if(index<0)return step===1?ids[0]:ids[ids.length-1];
+  return ids[(index+step+ids.length)%ids.length];
+}

@@ -506,3 +506,11 @@
 .prism-finale-leave { min-height:40px; color:#e5d7f2; font-size:12px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:390px){ .prism-finale-hero{gap:7px;padding:10px 8px;} .prism-finale-emblem{width:45px;} .prism-finale-emblem svg{width:29px;height:29px;} .prism-finale-points{padding-left:7px;} .prism-finale-points>span{max-width:73px;} }
 @media(prefers-reduced-motion:reduce){.prism-finale-sparks{display:none;}}
+
+
+/* On-demand playable-card locator: no sorting/filtering changes and no
+   additional overlay. Focus elevates the real card above both fan layers. */
+.prism-locate { display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#ffe9b4; border-color:#e0bb738a; padding-inline:10px; }
+.prism-locate>span { font-size:11px; font-variant-numeric:tabular-nums; color:#281827; background:#ffe0a1; border-radius:4px; padding:2px 5px; }
+.game-arena-prism .arena-hand .ucard.playable:focus { outline:3px solid #fff1b8; outline-offset:2px; --lift:-15px; }
+@media (prefers-reduced-motion:reduce) { .game-arena-prism .arena-hand .ucard.playable:focus { transition:none; } }

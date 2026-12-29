@@ -1,12 +1,12 @@
 """Standalone offline feature review, actual arena and real engine snapshots.
-Usage: python tests/arena/export-interactive.py OUTPUT.html [finale|actions] (after npm run build)
+Usage: python tests/arena/export-interactive.py OUTPUT.html [finale|actions|navigator] (after npm run build)
 """
 import base64, json, mimetypes, re, subprocess, sys, tempfile
 from pathlib import Path
 repo=Path(__file__).resolve().parents[2]
 out=Path(sys.argv[1]).resolve()
 feature=sys.argv[2] if len(sys.argv)>2 else 'finale'
-assert feature in ('finale','actions'),feature
+assert feature in ('finale','actions','navigator'),feature
 css="\n".join(p.read_text() for p in sorted((repo/'.next/static/chunks').glob('*.css')) if 'game-arena-prism' in p.read_text())
 assert css, 'Build the project before exporting'
 def embed(m):
@@ -37,6 +37,16 @@ if feature=='actions':
         scenes[key]={'group':'Layered hand','label':f'Fan • {a} → {b} cards','description':f'Watch the responsive fan reflow from {a} to {b} cards. Each fan holds up to 18 cards; extra cards occupy a raised layer.','before':hands[str(a)],'after':hands[str(b)]}
     title='Action motion preview'
     initial_scene='swap-table'
+elif feature=='navigator':
+    hands=fixture('--hands-json')
+    scenes={}
+    for a,b in [(18,19),(19,34),(34,39),(39,18)]:
+        key=f'nav-{a}-{b}'
+        scenes[key]={'group':'Playable card navigator','label':f'{a} → {b} cards',
+            'description':'Press Find playable in the arena to cycle through legal cards. Arrow keys, Home and End navigate; only Enter, Space or tapping a card attempts a move. Replay demonstrates a hand-size change.',
+            'before':hands[str(a)],'after':hands[str(b)]}
+    title='Playable card navigator'
+    initial_scene='nav-19-34'
 else:
     fixtures=fixture('--finales-json')
     details={
