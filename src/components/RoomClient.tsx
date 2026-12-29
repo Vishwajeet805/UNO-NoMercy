@@ -7,6 +7,7 @@ import { Lobby } from './Lobby';
 import { GameTable } from './GameTable';
 import { ApiFail, Session, api, clearSession, loadSession, saveSession, savedNick } from '@/lib/client';
 import { sfx } from '@/lib/sound';
+import { RoomSync } from '@/lib/room-sync';
 import type { PublicRoomInfo, RoomView, StateResponse } from '@/lib/api-types';
 
 export type ActFn = (action: Record<string, unknown>) => Promise<boolean>;
@@ -25,10 +26,11 @@ export default function RoomClient({ code }: { code: string }) {
   const [gone, setGone] = useState<null | 'closed' | 'removed' | 'notfound'>(null);
   const [notice, setNotice] = useState('');
   const [offline, setOffline] = useState(false);
-  const revRef = useRef<number | null>(null);
+  const syncRef = useRef<RoomSync | null>(null);
+  const actionController = useRef<AbortController | null>(null);
+  const connected = useRef(false);
   const actionInFlight = useRef(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
-  const lastFull = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const notify = useCallback((m: string) => {
@@ -39,48 +41,49 @@ export default function RoomClient({ code }: { code: string }) {
 
   useEffect(() => setSession(loadSession(code)), [code]);
 
-  // ----- polling loop (server is the single source of truth) -----
+  // Polls and actions share a revision gate. A poll started before a move
+  // cannot roll back the move, even if its response arrives late.
   useEffect(() => {
-    if (!session) return;
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      try {
-        // Avoid competing with an in-flight move: its POST response contains
-        // the authoritative state and will update the UI immediately.
-        if (!actionInFlight.current) {
-          const force = Date.now() - lastFull.current > 30_000;
-          const q = `rev=${revRef.current ?? ''}${force ? '&force=1' : ''}`;
-          const r = await api<StateResponse>(`/api/rooms/${code}/state?${q}`, { token: session.token });
-          if (!stop && !actionInFlight.current) {
-            if ('view' in r && r.view && (revRef.current === null || r.view.rev > revRef.current)) {
-              setView(r.view);
-              revRef.current = r.view.rev;
-              lastFull.current = Date.now();
-            }
-            setOffline(false);
-          }
-        }
-      } catch (e) {
-        if (stop) return;
-        if (e instanceof ApiFail && (e.status === 401 || e.status === 404)) {
+    if (!session || gone) return;
+    connected.current = false;
+    const sync = new RoomSync({
+      read: (rev, force, signal) => api<StateResponse>(
+        `/api/rooms/${code}/state?rev=${rev ?? ''}${force ? '&force=1' : ''}`,
+        { token: session.token, signal },
+      ),
+      onView: setView,
+      onHealthy: () => { connected.current = true; setOffline(false); },
+      onFailure: (error) => {
+        connected.current = false;
+        if (error instanceof ApiFail && (error.status === 401 || error.status === 404)) {
           clearSession(code);
-          setGone(e.status === 404 ? 'notfound' : 'removed');
-          return;
+          setGone(error.status === 404 ? 'notfound' : 'removed');
+          return false;
         }
         setOffline(true);
-      }
-      if (!stop) timer = setTimeout(tick, document.hidden ? 4000 : 1000);
-    };
-    tick();
-    const wake = () => !document.hidden && (lastFull.current = 0);
+        return true;
+      },
+      hidden: () => document.hidden,
+    });
+    syncRef.current = sync;
+    sync.wake();
+    const wake = () => { if (!document.hidden) sync.wake(); };
+    const disconnected = () => { connected.current = false; setOffline(true); };
     document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('offline', disconnected);
     return () => {
-      stop = true;
-      clearTimeout(timer);
+      sync.stop();
+      if (syncRef.current === sync) syncRef.current = null;
+      actionController.current?.abort();
+      connected.current = false;
       document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('offline', disconnected);
     };
-  }, [session, code]);
+  }, [session, code, gone]);
+
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   useEffect(() => {
     if (view?.status === 'closed') setGone('closed');
@@ -88,38 +91,60 @@ export default function RoomClient({ code }: { code: string }) {
 
   const act: ActFn = useCallback(
     async (action) => {
-      if (!session || actionInFlight.current) return false;
+      const sync = syncRef.current;
+      if (!session || !sync || actionInFlight.current) return false;
+      if (!connected.current) { notify('Reconnecting — wait for the latest game state.'); return false; }
+      const controller = new AbortController();
+      actionController.current = controller;
+      sync.pause();
+      let forceRefresh = false;
+      let terminal = false;
       const actionStartedAt = performance.now();
       actionInFlight.current = true;
       setPendingAction(String(action.type ?? 'action'));
       try {
-        const r = await api<{ view: RoomView }>(`/api/rooms/${code}/action`, { token: session.token, body: action });
-        if (revRef.current === null || r.view.rev >= revRef.current) {
-          setView(r.view);
-          revRef.current = r.view.rev;
-        }
-        lastFull.current = Date.now();
+        const r = await api<{ view: RoomView }>(`/api/rooms/${code}/action`, { token: session.token, body: action, signal: controller.signal });
+        if (syncRef.current !== sync || controller.signal.aborted) return false;
+        if (!r?.view || !Number.isSafeInteger(r.view.rev)) throw new ApiFail(0, 'Invalid move response.');
+        sync.accept(r.view);
+        connected.current = true;
+        setOffline(false);
         reportActionMetric(String(action.type ?? 'unknown'), actionStartedAt, true, 200);
         if (action.type === 'leave') {
+          terminal = true; sync.stop();
           clearSession(code);
           router.push('/');
         }
         return true;
       } catch (e) {
+        if (syncRef.current !== sync) return false;
         reportActionMetric(String(action.type ?? 'unknown'), actionStartedAt, false, e instanceof ApiFail ? e.status : 0);
         if (e instanceof ApiFail) {
-          if (e.status === 401) {
+          if (e.status === 401 || e.status === 404) {
+            terminal = true; sync.stop();
             clearSession(code);
-            setGone('removed');
+            setGone(e.status === 404 ? 'notfound' : 'removed');
+          } else if (e.status === 0 || e.status >= 500) {
+            // A failed response doesn't prove the move failed on the server.
+            // Never resend it: force a state refresh before accepting another.
+            forceRefresh = true;
+            connected.current = false;
+            setOffline(true);
+            notify('Move not confirmed. Resyncing with the server…');
           } else {
+            forceRefresh = true;
             sfx.error();
             notify(e.message);
           }
-        } else notify('Something went wrong.');
+        } else { forceRefresh = true; connected.current = false; setOffline(true); notify('Move not confirmed. Resyncing…'); }
         return false;
       } finally {
         actionInFlight.current = false;
-        setPendingAction(null);
+        actionController.current = null;
+        if (syncRef.current === sync) {
+          setPendingAction(null);
+          if (!terminal) sync.resume(forceRefresh);
+        }
       }
     },
     [session, code, router, notify],
@@ -139,7 +164,7 @@ export default function RoomClient({ code }: { code: string }) {
         <p className="mt-6 text-lg">{msg}</p>
         <div className="mt-6 flex justify-center gap-3">
           {gone === 'removed' && (
-            <button className="btn btn-yellow" onClick={() => { setGone(null); setSession(null); revRef.current = null; setView(null); }}>
+            <button className="btn btn-yellow" onClick={() => { setGone(null); setSession(null); setView(null); setOffline(false); }}>
               Try joining again
             </button>
           )}
@@ -155,25 +180,23 @@ export default function RoomClient({ code }: { code: string }) {
         code={code}
         onJoined={(s) => {
           saveSession(code, s);
-          revRef.current = null;
-          lastFull.current = 0;
           setSession(s);
         }}
       />
     );
   }
 
-  if (!view) return <Center>Joining room <b className="font-mono">{code}</b>…</Center>;
+  if (!view) return <Center><span role="status">{offline ? 'Connection interrupted. Reconnecting…' : 'Joining room'} <b className="font-mono">{code}</b></span></Center>;
 
   return (
     <>
       {view.status === 'playing' && view.game ? (
-        <GameTable view={view} act={act} notify={notify} pendingAction={pendingAction} />
+        <GameTable view={view} act={act} notify={notify} pendingAction={pendingAction ?? (offline ? 'reconnecting' : null)} />
       ) : (
         <Lobby view={view} act={act} notify={notify} />
       )}
       {offline && (
-        <div className="fixed left-1/2 top-3 z-[90] -translate-x-1/2 rounded-full bg-yellow-500 px-4 py-1.5 text-sm font-bold text-black shadow-lg">
+        <div role="status" className="fixed left-1/2 top-3 z-[90] -translate-x-1/2 rounded-full bg-yellow-500 px-4 py-1.5 text-sm font-bold text-black shadow-lg">
           Reconnecting…
         </div>
       )}
@@ -203,6 +226,7 @@ function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Session) => 
 
   async function join() {
     setErr('');
+    if (busy) return;
     if (!nick.trim()) return setErr('Pick a nickname first.');
     setBusy(true);
     try {

@@ -51,9 +51,14 @@ function reportApiMetric(detail: { path: string; method: string; durationMs: num
   if (process.env.NODE_ENV !== 'production') console.debug('[UNO API]', detail);
 }
 
-export async function api<T>(path: string, opts: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+export async function api<T>(path: string, opts: { method?: string; body?: unknown; token?: string; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
   const startedAt = performance.now();
   const method = opts.method ?? (opts.body ? 'POST' : 'GET');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (opts.signal?.aborted) abort();
+  else opts.signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, opts.timeoutMs ?? (method === 'GET' ? 12_000 : 20_000));
   let res: Response;
   try {
     res = await fetch(path, {
@@ -61,8 +66,11 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
       headers: { 'content-type': 'application/json', ...(opts.token ? { 'x-player-token': opts.token } : {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store',
+      signal: controller.signal,
     });
   } catch {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', abort);
     reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs: null, serverTimings: {}, status: 0, ok: false });
     throw new ApiFail(0, 'Network problem — retrying…');
   }
@@ -76,7 +84,15 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     // Include response-body transfer and JSON decoding in the browser duration.
     // Measuring only until response headers under-reports the time callers wait.
     data = await res.json();
-  } catch {}
+  } catch {
+    if (res.ok) {
+      reportApiMetric({ path: metricPath(path), method, durationMs: Math.round((performance.now() - startedAt) * 10) / 10, serverDurationMs, serverTimings, status: 0, ok: false });
+      throw new ApiFail(0, 'Could not read the server response.');
+    }
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', abort);
+  }
   const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
   reportApiMetric({ path: metricPath(path), method, durationMs, serverDurationMs, serverTimings, status: res.status, ok: res.ok });
   if (!res.ok) throw new ApiFail(res.status, (data as { error?: string })?.error ?? `Request failed (${res.status})`);
