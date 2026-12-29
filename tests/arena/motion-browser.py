@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as work:
             return context,page
         cases=[(w,h,name) for w,h in VIEWS for name in ('table','dense')]
         cases.extend((1440,900,name) for name in fixtures if name not in ('table','dense'))
+        if os.environ.get('MOTION_ONLY') == '1': cases=[]
         for w,h,name in cases:
             view=fixtures[name]
             ctx,page=open_scene(view,w,h)
@@ -68,29 +69,59 @@ with tempfile.TemporaryDirectory() as work:
         before['game']['events']=before['game']['events'][:1]
         before['game']['turn']=0
         target['gameId']=before['gameId']='round-a'
+        def observe_flights(page):
+            # Observe in the browser before the update so a short GSAP timeline
+            # cannot disappear between successive Playwright locator calls.
+            page.evaluate("""() => {
+                const selector = '.prism-card-flight';
+                const seen = new WeakSet();
+                const stats = window.flightStats = {starts:0, transforms:[], cssAnimated:false};
+                const inspect = el => {
+                    if (!(el instanceof HTMLElement) || !el.matches(selector)) return;
+                    if (!seen.has(el)) { seen.add(el); stats.starts++; }
+                    if (el.isConnected && getComputedStyle(el).animationName !== 'none')
+                        stats.cssAnimated = true;
+                    const value = el.style.transform;
+                    if (value.includes('translate') && !stats.transforms.includes(value))
+                        stats.transforms.push(value);
+                };
+                new MutationObserver(records => {
+                    for (const record of records) {
+                        if (record.type === 'attributes') inspect(record.target);
+                        for (const node of record.addedNodes) {
+                            inspect(node);
+                            if (node instanceof HTMLElement) node.querySelectorAll(selector).forEach(inspect);
+                        }
+                    }
+                }).observe(document.body, {subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+            }""")
         ctx,page=open_scene(before,1440,900,'no-preference')
+        observe_flights(page)
         page.evaluate('(v)=>window.arenaUpdate(v)',target)
         flight=page.locator('.prism-card-flight')
-        expect(flight).to_have_count(1)
-        # GSAP animates the element's inline transform; CSS animation is disabled.
-        page.wait_for_function("document.querySelector('.prism-card-flight')?.style.transform?.includes('translate')")
-        assert flight.evaluate("e=>getComputedStyle(e).animationName==='none'")
-        expect(flight).to_have_count(0,timeout=2500)
-        # Duplicate snapshots must not restart animations.
+        page.wait_for_function("window.flightStats.starts===1 && window.flightStats.transforms.length>=2")
+        assert not page.evaluate("window.flightStats.cssAnimated")
+        expect(flight).to_have_count(0,timeout=3500)
+        # Duplicate snapshots must not restart animations, even if a new flight
+        # were to complete before a subsequent inspection.
         page.evaluate('(v)=>window.arenaUpdate(v)',target)
         page.wait_for_timeout(150)
+        assert page.evaluate("window.flightStats.starts") == 1
         expect(flight).to_have_count(0)
         # A same-number rematch has a new public game ID.
         before['gameId']=target['gameId']='round-b'
         page.evaluate('(v)=>window.arenaUpdate(v)',before)
         page.wait_for_timeout(100)
         page.evaluate('(v)=>window.arenaUpdate(v)',target)
-        expect(flight).to_have_count(1)
-        expect(flight).to_have_count(0,timeout=2500)
+        page.wait_for_function("window.flightStats.starts===2")
+        expect(flight).to_have_count(0,timeout=3500)
+        assert not page.evaluate("window.flightStats.cssAnimated")
         ctx.close()
         ctx,page=open_scene(before,390,844,'reduce')
+        observe_flights(page)
         page.evaluate('(v)=>window.arenaUpdate(v)',target)
         page.wait_for_timeout(150)
+        assert page.evaluate("window.flightStats.starts") == 0
         expect(page.locator('.prism-card-flight')).to_have_count(0)
         ctx.close()
         assert not errors,errors
