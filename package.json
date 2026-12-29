@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --import tsx tests/engine.test.ts && node --import tsx --test tests/arena/events.test.ts",
+    "test": "node --import tsx tests/engine.test.ts && node --import tsx --test tests/arena/events.test.ts && node --import tsx --test tests/arena/hand-layout.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as work:
             return context,page
         cases=[(w,h,name) for w,h in VIEWS for name in ('table','dense')]
         cases.extend((1440,900,name) for name in fixtures if name not in ('table','dense'))
-        if os.environ.get('MOTION_ONLY') == '1': cases=[]
+        if os.environ.get('MOTION_ONLY') == '1' or os.environ.get('HAND_ONLY') == '1': cases=[]
         for w,h,name in cases:
             view=fixtures[name]
             ctx,page=open_scene(view,w,h)
@@ -50,9 +50,12 @@ with tempfile.TemporaryDirectory() as work:
             assert page.locator('.opponents-ring .ucard:not(.back)').count()==0
             assert page.evaluate("async()=>{const el=document.querySelector('.prism-environment'),src=getComputedStyle(el).backgroundImage.match(/url\\([\"']?(.*?)[\"']?\\)/)?.[1]; const i=new Image();i.src=src;await i.decode();return i.naturalWidth>0}"), 'artwork failed to load'
             if name=='dense':
-                expect(page.get_by_role('button',name='Scroll hand right')).to_be_enabled()
-                page.get_by_role('button',name='Scroll hand right').click()
-                assert page.locator('.arena-hand-scroll').evaluate('e=>e.scrollLeft>0')
+                expect(page.locator('.arena-hand-cards')).to_have_attribute('data-layers','2')
+                scroll=page.locator('.arena-hand-scroll')
+                if scroll.evaluate('e=>e.scrollWidth>e.clientWidth+3'):
+                    expect(page.get_by_role('button',name='Scroll hand right')).to_be_enabled()
+                    page.get_by_role('button',name='Scroll hand right').click()
+                    assert scroll.evaluate('e=>e.scrollLeft>0')
             if name in ('roulette','result'):expect(page.get_by_role('dialog')).to_be_visible()
             else:
                 page.get_by_role('button',name='Menu',exact=True).click()
@@ -62,6 +65,86 @@ with tempfile.TemporaryDirectory() as work:
             page.screenshot(path=str(OUT/f'{w}x{h}-{name}.png'),full_page=True,animations='disabled')
             ctx.close()
             print('PASS',w,h,name,flush=True)
+        # Exact hand-count geometry, pointer access and dynamic row transitions.
+        if os.environ.get('MOTION_ONLY') != '1':
+            hands=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--hands-json'],cwd=ROOT,text=True))
+            hand_cases=[(w,h,n) for w,h in VIEWS for n in (18,19,34)]
+            hand_cases.extend((1440,900,n) for n in (1,7,10,17,24,36,37,39))
+            for w,h,n in hand_cases:
+                ctx,page=open_scene(hands[str(n)],w,h)
+                track=page.locator('.arena-hand-cards')
+                expect(track).to_have_attribute('data-layers',str((n+17)//18))
+                expect(track.locator('.prism-hand-slot[data-layer="0"]')).to_have_count(min(18,n))
+                expect(track.locator('.ucard')).to_have_count(n)
+                for layer in range(1,(n+17)//18):
+                    expect(track.locator(f'.prism-hand-slot[data-layer="{layer}"]')).to_have_count(min(18,n-layer*18))
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(w,h,n,'page overflow')
+                if n==18 and w>=1364:
+                    assert page.locator('.arena-hand-scroll').evaluate('e=>e.scrollWidth<=e.clientWidth+3'),(w,h,'18 cards should fit on a wide desktop')
+                # Every card has a visible corner and can be hit when brought
+                # into the scroll window, including the partly covered rear row.
+                probes=page.evaluate("""() => {
+                    const scroller=document.querySelector('.arena-hand-scroll');
+                    const result=[];
+                    for (const slot of document.querySelectorAll('.prism-hand-slot')) {
+                        const card=slot.querySelector('.ucard'),corner=card.querySelector('.cn.tl');
+                        slot.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'});
+                        const rect=card.getBoundingClientRect(), clip=scroller.getBoundingClientRect();
+                        const c=corner.getBoundingClientRect();
+                        const hit=(x,y)=>card.contains(document.elementFromPoint(x,y));
+                        let visible=0;
+                        for(let y=Math.max(rect.top+4,clip.top+2,1);y<Math.min(rect.bottom-4,clip.bottom-2,innerHeight-1);y+=6)
+                            for(let x=Math.max(rect.left+4,clip.left+2,1);x<Math.min(rect.right-4,clip.right-2,innerWidth-1);x+=6)
+                                if(hit(x,y))visible++;
+                        result.push({id:slot.dataset.cardId,layer:slot.dataset.layer,
+                            corner:hit((c.left+c.right)/2,(c.top+c.bottom)/2),visible});
+                    }
+                    scroller.scrollLeft=0;
+                    window.scrollTo(0,0);
+                    return result;
+                }""")
+                assert all(x['corner'] and x['visible']>=12 for x in probes),(w,h,n,[x for x in probes if not x['corner'] or x['visible']<12])
+                if n in (18,19,34,39):
+                    page.screenshot(path=str(OUT/f'{w}x{h}-hand-{n}.png'),full_page=True,animations='disabled')
+                ctx.close()
+                print('PASS layered hand',w,h,n,flush=True)
+
+            for reduced in ('no-preference','reduce'):
+                ctx,page=open_scene(hands['18'],1440,900,reduced)
+                track=page.locator('.arena-hand-cards')
+                page.evaluate("""() => {const slot=document.querySelector('.prism-hand-slot');window.keptSlot=slot;window.keptId=slot.dataset.cardId;window.handMoves=0;
+                    new MutationObserver(records=>{for(const m of records)if(m.target.matches('.prism-hand-slot')&&m.target.style.transform.includes('translate'))window.handMoves++})
+                      .observe(slot.parentNode,{subtree:true,attributes:true,attributeFilter:['style']});}""")
+                for n in (19,34,18):
+                    page.evaluate('(v)=>window.arenaUpdate(v)',hands[str(n)])
+                    expect(track).to_have_attribute('data-layers',str((n+17)//18))
+                    expect(track.locator('.ucard')).to_have_count(n)
+                    assert page.evaluate("window.keptSlot===document.querySelector('[data-card-id='+JSON.stringify(window.keptId)+']')")
+                    page.wait_for_timeout(350)
+                moved=page.evaluate('window.handMoves')
+                assert (moved>0 if reduced=='no-preference' else moved==0),(reduced,moved)
+                ctx.close()
+            # Keyboard and genuine pointer clicks on the two layers. The
+            # fixture keeps the real engine's computed playable card IDs.
+            ctx,page=open_scene(hands['34'],1440,900)
+            for layer in (0,1):
+                candidates=page.locator(f'.prism-hand-slot[data-layer="{layer}"] .ucard.playable')
+                assert candidates.count()>0,('no playable in test layer',layer)
+                card=candidates.first
+                slot=card.locator('..')
+                card_id=int(slot.get_attribute('data-card-id'))
+                if layer==0:
+                    card.focus()
+                    page.keyboard.press('Enter')
+                else:
+                    # Click the exposed top-left corner rather than a hidden
+                    # center under another card in the foreground.
+                    card.locator('.cn.tl').click()
+                if page.locator('dialog[open]').count():
+                    page.locator('dialog[open] button').filter(has_text='blue').first.click()
+                page.wait_for_function('(id)=>window.arenaActions.some(a=>a.type==="play"&&a.cardId===id)',arg=card_id)
+            ctx.close()
+            print(f'PASS {len(hand_cases)} exact hand layouts, GSAP reflow, reduced motion, keyboard and pointer actions',flush=True)
         # Confirm real GSAP transform travel and no animation during reduced motion.
         target=copy.deepcopy(fixtures['duel'])
         assert any(e['type']=='play' for e in target['game']['events'])

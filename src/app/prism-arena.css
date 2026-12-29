@@ -236,12 +236,39 @@
 .prism-local-info>span { font-size:12px; color:#eee3ff; font-weight:650; line-height:1.2; }
 .arena-mercy { display:flex; align-items:center; gap:4px; color:#ffb7c7 !important; }
 .arena-mercy svg { flex:none; }
-.arena-hand-scroll { width:100%; max-width:100%; overflow-x:auto; overflow-y:hidden; padding:27px 13px 19px; scrollbar-width:thin; scrollbar-color:#bda1f2 #25154380; overscroll-behavior-x:contain; }
-.arena-hand-cards { display:flex; align-items:center; justify-content:center; width:max-content; min-width:100%; gap:9px; padding-inline:8px; }
-.game-arena-prism .arena-hand .ucard.sz-hand { --w:var(--prism-card-w); --lift:0px; cursor:default; transition:transform .17s cubic-bezier(.2,.8,.3,1),opacity .16s,box-shadow .16s; }
-.arena-hand-cards[data-fan="true"] { gap:0; }
-.arena-hand-cards[data-fan="true"] .ucard { rotate:var(--fan-angle,0deg); translate:0 var(--fan-sink,0px); }
-.arena-hand-cards[data-fan="true"] .ucard:not(:first-child) { margin-left:calc(-1 * min(23px,calc(var(--prism-card-w) - 48px))); }
+/* A single horizontal track, with adaptive 18-card fan rows. CSS sizes the
+   row from the scroll viewport; never squeeze a card to a tiny sliver. The
+   rear layer is raised with the front layer still visually in front. */
+.arena-hand-scroll { width:100%; max-width:100%; overflow-x:auto; overflow-y:hidden; padding:27px 13px 19px; scrollbar-width:thin; scrollbar-color:#bda1f2 #25154380; overscroll-behavior-x:contain; container-type:inline-size; }
+.arena-hand-cards {
+  --fan-gutter:19px;
+  --fan-min-step:42px;
+  --fan-max-step:calc(var(--prism-card-w) - min(23px,calc(var(--prism-card-w) - 48px)));
+  --fan-rise:clamp(61px,calc(var(--prism-card-w)*.77),92px);
+  --fan-window:100%;
+  position:relative; isolation:isolate;
+  width:max(100%,calc(var(--prism-card-w) + var(--fan-largest-gaps)*var(--fan-min-step) + 2*var(--fan-gutter)));
+  height:calc(var(--prism-card-w)*1.5 + var(--fan-extra-layers)*var(--fan-rise));
+  min-width:100%;
+}
+/* When a narrow viewport scrolls, center a small rear fan in the visible
+   leading window, not far offscreen at the midpoint of the full long row. */
+@supports (width:1cqw) { .arena-hand-cards { --fan-window:min(100%,100cqw); } }
+.prism-hand-slot {
+  --fan-step:clamp(var(--fan-min-step),calc((100% - 2*var(--fan-gutter) - var(--prism-card-w))/var(--fan-divisor)),var(--fan-max-step));
+  --fan-span:calc(var(--prism-card-w) + var(--fan-gaps)*var(--fan-step));
+  position:absolute; width:var(--prism-card-w); height:calc(var(--prism-card-w)*1.5);
+  left:calc(max(var(--fan-gutter),(var(--fan-window) - var(--fan-span))/2) + var(--fan-index)*var(--fan-step));
+  bottom:calc(var(--fan-layer)*var(--fan-rise)); z-index:var(--fan-z);
+  pointer-events:none;
+}
+.game-arena-prism .arena-hand .ucard.sz-hand {
+  --w:var(--prism-card-w); --lift:0px;
+  cursor:default; pointer-events:auto; rotate:var(--fan-angle,0deg); translate:0 var(--fan-sink,0px);
+  transition:transform .17s cubic-bezier(.2,.8,.3,1),opacity .16s,box-shadow .16s;
+}
+.prism-hand-slot:focus-within { z-index:1000; }
+@media (hover:hover) { .prism-hand-slot:has(.ucard.playable:hover) { z-index:999; } }
 .game-arena-prism .arena-hand .ucard.playable { --lift:-7px; cursor:pointer; transform:translateY(var(--lift)); box-shadow:0 0 0 2px #fff2b4,0 0 17px #f5b9ff88,0 3px 0 #c4b4d5,0 10px 18px #080315d4; }
 .game-arena-prism .arena-hand .ucard.dim { filter:brightness(.79) saturate(.87); }
 .game-arena-prism .arena-hand .ucard.pending-play { --lift:-13px; transform:translateY(var(--lift)) scale(1.045); animation:none; filter:none; }
@@ -251,7 +278,7 @@
 }
 .game-arena-prism .arena-hand .ucard.animate-dealIn { animation:none; }
 .prism-hand-controls { display:flex; justify-content:flex-end; align-self:center; gap:6px; min-width:0; }
-.arena-hand-empty { padding:35px 10px; color:#f1e5ff; font-weight:750; text-align:center; }
+.arena-hand-empty { position:absolute; inset:0; display:grid; place-items:center; padding:10px; color:#f1e5ff; font-weight:750; text-align:center; }
 
 /* Card art is the existing local design. Improve material finish and legibility,
    without reconstructing a third-party card face or exposing anyone's hand. */
@@ -372,10 +399,8 @@
   .prism-local-info>span { font-size:11px; }
   .prism-hand-controls { grid-area:scroll; }
   .arena-hand-scroll { grid-area:hand; padding:19px 5px 12px; }
-  .arena-hand-cards { gap:8px; padding-inline:4px; }
-  .arena-hand-cards[data-fan="true"] { gap:7px; }
-  .arena-hand-cards[data-fan="true"] .ucard { rotate:0deg; translate:0 0; }
-  .arena-hand-cards[data-fan="true"] .ucard:not(:first-child) { margin-left:0; }
+  .arena-hand-cards { --fan-gutter:8px; --fan-min-step:44px; --fan-max-step:calc(var(--prism-card-w) + 7px); --fan-rise:clamp(56px,calc(var(--prism-card-w)*.85),72px); }
+  .game-arena-prism .arena-hand .ucard.sz-hand { rotate:clamp(-5deg,var(--fan-angle,0deg),5deg); translate:0 0; }
   .game-arena-prism .arena-dialog { padding:15px; }
 }
 @media (max-width:400px) {
