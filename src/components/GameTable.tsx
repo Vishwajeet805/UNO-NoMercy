@@ -9,6 +9,8 @@ import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
 import { PRISM_ENERGY, PrismScenery, PrismDirection, PrismPortrait, PrismFlight, prismSeats } from './PrismArena';
 import { PrismActionMotion } from './PrismActionMotion';
+import { PrismCinematic, PrismDangerPulse } from './PrismCinematic';
+import { cinematicCue, mercyRisk, mercyRisks, newMercyRisks, type CinematicCue } from '@/lib/prism-cinematic';
 import { PrismRoundFinale } from './PrismRoundFinale';
 import { Avatar, copyText } from './ui';
 import { ArenaDialog, ArenaConfirm } from './ArenaDialog';
@@ -54,6 +56,9 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const previousGameRound = useRef(g.round);
   const lastTurnSeat = useRef({ round: g.round, id: currentPlayerId });
   const eventCursor = useRef(arenaCursor(g));
+  const previousRisks=useRef(mercyRisks(g));
+  const [cinematic,setCinematic]=useState<CinematicCue|null>(null);
+  const [dangerPulse,setDangerPulse]=useState<string[]>([]);
   const resultBatch = over ? readArenaEvents(eventCursor.current, g) : null;
   const freshResult = !!resultBatch && !resultBatch.gap && !resultBatch.reset && resultBatch.fresh.some(e=>e.type==='win') && (previousGamePhase.current === 'play' || previousGamePhase.current === 'roulette') && previousGameRound.current === g.round;
   const newestEvent = g.events.at(-1)?.n ?? 0;
@@ -128,18 +133,25 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
 
   // ----- react to new server events: sounds, toasts, flashes -----
   useEffect(() => {
-    const batch = readArenaEvents(eventCursor.current, g);
+    const previous=eventCursor.current;
+    const batch = readArenaEvents(previous, g);
+    const risks=mercyRisks(g);
+    const entering=newMercyRisks(previousRisks.current,risks);
+    previousRisks.current=risks;
     eventCursor.current = batch.next;
     if (batch.reset) {
       clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);
-      setFlightEvent(null);setActionEvent(null);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
+      setFlightEvent(null);setActionEvent(null);setCinematic(null);setDangerPulse([]);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
       knownCards.current=null;
       setPicker(null);setMenu(false);setConfirm(null);
     }
     const handChanged=knownCards.current!==null&&(knownCards.current.size!==me.hand.length||me.hand.some(c=>!knownCards.current!.has(c.id)));
-    if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;setFlightEvent(null);setActionEvent(null);return;}
+    if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;setFlightEvent(null);setActionEvent(null);setCinematic(null);setDangerPulse([]);return;}
     const fresh = batch.fresh;
     if (!fresh.length) return;
+    const cue=cinematicCue(previous,g);
+    setCinematic(cue);
+    setDangerPulse(over?[]:entering);
     if (fresh.some((e) => e.type === 'swap' || e.type === 'rotate')) {
       skipNextHandAnimation.current = handChanged;
     }
@@ -162,7 +174,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       if(e.type==='uno')latestFlash={text:'UNO!',kind:'uno'};
       if(e.type==='penalty'){
         latestFlash={text:e.text,kind:'caught'};
-        setShake(true);clearTimeout(shakeTimer.current);shakeTimer.current=setTimeout(()=>setShake(false),400);
+        if(!cue){setShake(true);clearTimeout(shakeTimer.current);shakeTimer.current=setTimeout(()=>setShake(false),400);}
       }
       if (e.type === 'eliminated') {
         latestFlash={text:e.text,kind:'out'};
@@ -179,7 +191,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       // Stack impact complements the played-card flight; exchanges and
       // penalty draws use their own face-down spatial feedback instead.
       setFlightEvent(action&&action.motion?.kind!=='stack'?null:moved??null);
-      setPulse(String(action?.n??moved!.n));
+      setPulse(cue?'':String(action?.n??moved!.n));
     }
     if(latestFlash){setFlash(latestFlash);clearTimeout(flashTimer.current);flashTimer.current=setTimeout(()=>setFlash(null),1500);}
     const keep=fresh.filter(e=>e.type!=='start'&&e.type!=='color');
@@ -404,9 +416,10 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       <section className="prism-stage" aria-label="Game arena">
         <div className="prism-field">
           <PrismDirection direction={g.dir}/>
+          {cinematic&&<PrismCinematic key={cinematic.n} cue={cinematic}/>}
           <section className="opponents-ring" aria-label="Opponents" data-count={opponents.length}>
             {opponents.map((p,i)=><div key={p.id} className={`opponent-seat prism-seat-${seatPositions[i]}`} data-prism-player={p.id}>
-              <Opponent p={p} showScore={g.settings.scoreTarget>0} vulnerable={g.unoVuln===p.id} portraitIndex={g.players.findIndex(player=>player.id===p.id)}/>
+              <Opponent p={p} showScore={g.settings.scoreTarget>0} vulnerable={g.unoVuln===p.id} mercyLimit={g.settings.mercyLimit} portraitIndex={g.players.findIndex(player=>player.id===p.id)}/>
             </div>)}
           </section>
 
@@ -459,7 +472,8 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
         </section>
 
         <section className="player-hand arena-hand" aria-label="Your hand">
-          <div className={`prism-local-seat ${myTurn&&!over?'is-active':''}`} data-prism-player={me.id}>
+          <div className={`prism-local-seat ${myTurn&&!over?'is-active':''}`} data-prism-player={me.id} data-mercy-risk={mercyRisk(me.hand.length,me.eliminated,g.settings.mercyLimit)}>
+            <span className="prism-mercy-aura" aria-hidden="true"/>
             <PrismPortrait name={nickname} index={myIdx}/>
             <div className="prism-local-info"><b title={nickname}>{nickname} <small>YOU</small></b><span>{me.hand.length} card{me.hand.length===1?'':'s'} · {me.playable.length} playable</span>
             {me.hand.length>=g.settings.mercyLimit-5&&!me.eliminated&&<span className="arena-mercy"><ArenaIcon name="warning" size={14}/>{g.settings.mercyLimit-me.hand.length} from knockout</span>}</div>
@@ -501,6 +515,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
           </div>
         </section>
       </section>
+      <PrismDangerPulse ids={dangerPulse} root={arenaRef}/>
       {flightEvent&&<PrismFlight key={flightEvent.n} event={flightEvent} root={arenaRef}/>}
       {actionEvent&&<PrismActionMotion key={actionEvent.n} event={actionEvent} root={arenaRef}/>}
 
@@ -566,21 +581,23 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   );
 }
 
-const Opponent=memo(function Opponent({p,showScore,vulnerable,portraitIndex}:{p:PublicPlayer;showScore:boolean;vulnerable:boolean;portraitIndex:number}) {
+const Opponent=memo(function Opponent({p,showScore,vulnerable,portraitIndex,mercyLimit}:{p:PublicPlayer;showScore:boolean;vulnerable:boolean;portraitIndex:number;mercyLimit:number}) {
   const backs=Math.min(p.count,5);
+  const risk=mercyRisk(p.count,p.eliminated,mercyLimit);
   return <div className={`opponent-player prism-opponent ${p.isCurrent?'seat-active':''} ${p.eliminated?'seat-out':''}`}>
-    <div className="prism-opponent-label">
+    <div className="prism-opponent-label" data-mercy-risk={risk}>
+      <span className="prism-mercy-aura" aria-hidden="true"/>
       <PrismPortrait name={p.name} index={portraitIndex}/>
       <div className="prism-opponent-info">
         <strong title={p.name}>{p.name}</strong>
         <span className="prism-player-state">{p.eliminated?'OUT':p.isCurrent?'PLAYING':'WAITING'}</span>
         {showScore&&<span className="prism-score">{p.score} pts</span>}
       </div>
-      <div className="prism-opponent-count"><b>{p.count}</b><small>cards</small></div>
+      <div className="prism-opponent-count" title={risk?`${p.count} cards · ${mercyLimit-p.count} from knockout`:undefined}><b>{p.count}</b><small>{risk?<><span aria-hidden="true">{mercyLimit-p.count} to out</span><span className="sr-only">cards, {mercyLimit-p.count} from knockout</span></>: "cards"}</small></div>
     </div>
     <div className="prism-opponent-cards" aria-hidden="true">
       {!p.eliminated&&Array.from({length:backs},(_,i)=><UnoCard key={i} size="xs" className="prism-opponent-card" style={{'--mini-angle':`${(i-(backs-1)/2)*8}deg`,'--mini-drop':`${Math.abs(i-(backs-1)/2)*1.9}px`,zIndex:i} as CSSProperties}/>)}
     </div>
     {p.count===1&&!p.eliminated&&<span className={`prism-uno-mark ${vulnerable&&!p.unoCalled?'uno-vulnerable':''}`}>UNO!</span>}
   </div>;
-},(prev,next)=>prev.showScore===next.showScore&&prev.vulnerable===next.vulnerable&&prev.portraitIndex===next.portraitIndex&&prev.p.id===next.p.id&&prev.p.name===next.p.name&&prev.p.count===next.p.count&&prev.p.eliminated===next.p.eliminated&&prev.p.isCurrent===next.p.isCurrent&&prev.p.unoCalled===next.p.unoCalled&&prev.p.score===next.p.score);
+},(prev,next)=>prev.mercyLimit===next.mercyLimit&&prev.showScore===next.showScore&&prev.vulnerable===next.vulnerable&&prev.portraitIndex===next.portraitIndex&&prev.p.id===next.p.id&&prev.p.name===next.p.name&&prev.p.count===next.p.count&&prev.p.eliminated===next.p.eliminated&&prev.p.isCurrent===next.p.isCurrent&&prev.p.unoCalled===next.p.unoCalled&&prev.p.score===next.p.score);

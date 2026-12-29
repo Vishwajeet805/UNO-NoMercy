@@ -50,3 +50,48 @@ test('penalty draw replaces generic movement on the same event',()=>{
   const r=readArenaEvents(arenaCursor(old),game([event(1),draw],4));
   assert.equal(r.action?.n,r.movement?.n);
 });
+
+import { cinematicCue, mercyRisk, newMercyRisks } from '../../src/lib/prism-cinematic';
+import type { Card, Color } from '../../src/lib/engine/types';
+test('cinematic impact scales with confirmed penalty card and wild colour',()=>{
+  const old=game([event(1)]);
+  const kinds: [Card['kind'], number, Color|null][]=[['draw2',2,'red'],['draw4',4,'red'],['wildRev4',4,null],['wild6',6,null],['wild10',10,null]];
+  for(const [kind,strength,color] of kinds){
+    const card={id:8,kind,color} as Card;
+    const next={...game([event(1),{...event(2,'play'),card}],4),top:card,color:color??'blue'} as GameView;
+    assert.deepEqual(cinematicCue(arenaCursor(old),next),{n:2,kind:color?'penalty':'wild-penalty',color:next.color,strength});
+    assert.equal(cinematicCue(arenaCursor(next),next),null);
+    assert.equal(cinematicCue(arenaCursor(old),{...next,events:[{...event(15,'play'),card}]}),null);
+    assert.equal(cinematicCue(arenaCursor(old),{...next,phase:'over'}),null);
+    assert.equal(cinematicCue(arenaCursor(old),{...next,round:2}),null);
+    assert.equal(cinematicCue(arenaCursor(old),{...next,events:[...next.events,event(3)]}),null);
+  }
+});
+test('immediate non-stacking penalty can animate the confirmed play, not a later draw alone',()=>{
+  const card={id:8,kind:'draw4',color:'red'} as Card;
+  const old=game([event(1)]);
+  const play={...event(2,'play'),card};
+  const draw:GameEvent={...event(3),motion:{kind:'penalty-draw',count:4,player:'p1'}};
+  const next={...game([event(1),play,draw],4),top:card,color:'red'} as GameView;
+  assert.equal(cinematicCue(arenaCursor(old),next)?.strength,4);
+  assert.equal(cinematicCue(arenaCursor(game([event(1),play])),next),null);
+});
+test('roulette opening and chosen colour lock follow authoritative phase transition',()=>{
+  const card={id:9,kind:'roulette',color:null} as Card;
+  const old=game([event(1)]);
+  const roulette={...game([event(1),{...event(2,'play'),card}],4,1,'roulette'),top:card,color:'red'} as GameView;
+  const next={...roulette,events:[...roulette.events,event(3)],phase:'play',color:'green'} as GameView;
+  assert.equal(cinematicCue(arenaCursor(old),roulette)?.kind,'roulette-open');
+  assert.deepEqual(cinematicCue(arenaCursor(roulette),next),{n:3,kind:'roulette-resolve',color:'green',strength:0});
+  assert.equal(cinematicCue(arenaCursor(next),next),null);
+});
+test('mercy warnings use room settings, only transition into danger once',()=>{
+  assert.equal(mercyRisk(19,false,25),undefined);
+  assert.equal(mercyRisk(20,false,25),'warning');
+  assert.equal(mercyRisk(23,false,25),'critical');
+  assert.equal(mercyRisk(25,false,25),undefined);
+  assert.equal(mercyRisk(24,true,25),undefined);
+  assert.equal(mercyRisk(35,false,40),'warning');
+  assert.deepEqual(newMercyRisks(new Map([['p1','warning']]),new Map([['p1','critical'],['p2','warning']])),['p1','p2']);
+  assert.deepEqual(newMercyRisks(new Map([['p1','critical']]),new Map([['p1','warning']])),[]);
+});
