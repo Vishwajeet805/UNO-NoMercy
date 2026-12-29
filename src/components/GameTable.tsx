@@ -8,6 +8,7 @@ import { arenaCursor, readArenaEvents } from '@/lib/arena-events';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
 import { PRISM_ENERGY, PrismScenery, PrismDirection, PrismPortrait, PrismFlight, prismSeats } from './PrismArena';
+import { PrismActionMotion } from './PrismActionMotion';
 import { Avatar, copyText } from './ui';
 import { ArenaDialog, ArenaConfirm } from './ArenaDialog';
 import { isMuted, setMuted, sfx } from '@/lib/sound';
@@ -59,6 +60,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [pendingCardId, setPendingCardId] = useState<number | null>(null);
   const [flightEvent, setFlightEvent] = useState<GameEvent | null>(null);
+  const [actionEvent, setActionEvent] = useState<GameEvent | null>(null);
   const [pulse, setPulse] = useState('');
   const arenaRef = useRef<HTMLElement>(null);
   const handScroll = useRef<HTMLDivElement>(null);
@@ -123,12 +125,12 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
     eventCursor.current = batch.next;
     if (batch.reset) {
       clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);
-      setFlightEvent(null);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
+      setFlightEvent(null);setActionEvent(null);setPulse('');setFlash(null);setToasts([]);setShake(false);setFresh(new Set());
       knownCards.current=null;
       setPicker(null);
     }
     const handChanged=knownCards.current!==null&&(knownCards.current.size!==me.hand.length||me.hand.some(c=>!knownCards.current!.has(c.id)));
-    if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;return;}
+    if(batch.gap||document.hidden){skipNextHandAnimation.current=handChanged;setFlightEvent(null);setActionEvent(null);return;}
     const fresh = batch.fresh;
     if (!fresh.length) return;
     if (fresh.some((e) => e.type === 'swap' || e.type === 'rotate')) {
@@ -164,8 +166,14 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
       if(e.type==='roulette')latestFlash={text:'Color roulette',kind:'roulette'};
       if(e.type==='caught')latestFlash={text:'UNO caught!',kind:'caught'};
     }
-    const moved=batch.movement;
-    if(moved){setFlightEvent(moved);setPulse(String(moved.n));}
+    const moved=batch.movement, action=batch.action;
+    if(moved||action){
+      setActionEvent(action??null);
+      // Stack impact complements the played-card flight; exchanges and
+      // penalty draws use their own face-down spatial feedback instead.
+      setFlightEvent(action&&action.motion?.kind!=='stack'?null:moved??null);
+      setPulse(String(action?.n??moved!.n));
+    }
     if(latestFlash){setFlash(latestFlash);clearTimeout(flashTimer.current);flashTimer.current=setTimeout(()=>setFlash(null),1500);}
     const keep=fresh.filter(e=>e.type!=='start'&&e.type!=='color');
     if(keep.length){setToasts(keep.slice(-2));clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToasts([]),3400);}
@@ -430,6 +438,7 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
         </section>
       </section>
       {flightEvent&&<PrismFlight key={flightEvent.n} event={flightEvent} root={arenaRef}/>}
+      {actionEvent&&<PrismActionMotion key={actionEvent.n} event={actionEvent} root={arenaRef}/>}
 
       {/* ---- popups ---- */}
       {picker?.mode === 'color' && (

@@ -155,15 +155,18 @@ test('Draw 2 stacks; victim of the stack takes the full penalty and loses the tu
   s.players.forEach((p) => p.hand.push(num('yellow', 0))); // keep hands non-empty after a play
   playCard(s, 'p0', s.players[0].hand[0].id);
   assert.equal(s.pending, 2);
+  assert.deepEqual(s.events.findLast(e=>e.type==='penalty')?.motion,{kind:'stack',added:2,total:2});
   assert.equal(s.cur, 1);
   playCard(s, 'p1', s.players[1].hand[0].id); // +4 on +2
   assert.equal(s.pending, 6);
   playCard(s, 'p2', s.players[2].hand[0].id, { color: 'green' }); // +6 on +4
   assert.equal(s.pending, 12);
+  assert.deepEqual(s.events.findLast(e=>e.type==='penalty')?.motion,{kind:'stack',added:6,total:12});
   assert.equal(s.color, 'green');
   const before = s.players[3].hand.length;
   drawAction(s, 'p3');
   assert.equal(s.players[3].hand.length, before + 12);
+  assert.deepEqual(s.events.findLast(e=>e.type==='draw')?.motion,{kind:'penalty-draw',count:12,player:'p3'});
   assert.equal(s.pending, 0);
   assert.equal(s.cur, 0); // p3 lost the turn
   assert.equal(totalCards(s) + 0, totalCards(s));
@@ -262,6 +265,9 @@ test('7 swaps hands with a chosen player; target required', () => {
   assert.equal(s.players[0].hand.length, 2);
   assert.equal(s.players[2].hand.length, 2);
   assert.equal(s.players[0].hand[0].color, 'blue');
+  const motion={kind:'swap',transfers:[{from:'p0',to:'p2'},{from:'p2',to:'p0'}]};
+  assert.deepEqual(s.events.findLast(e=>e.type==='swap')?.motion,motion);
+  assert.deepEqual(viewFor(s,'p1').events.findLast(e=>e.type==='swap')?.motion,motion);
   assert.equal(s.cur, 1);
 });
 test('0 rotates every hand in the direction of play', () => {
@@ -272,6 +278,21 @@ test('0 rotates every hand in the direction of play', () => {
   assert.equal(s.players[1].hand[0].color, 'red');
   assert.equal(s.players[2].hand[0].color, 'blue');
   assert.equal(s.players[0].hand.length, 2);
+  assert.deepEqual(s.events.findLast(e=>e.type==='rotate')?.motion,{kind:'rotate',transfers:[
+    {from:'p0',to:'p1'},{from:'p1',to:'p2'},{from:'p2',to:'p0'},
+  ]});
+});
+test('rotation motion follows counter-clockwise active seats and excludes eliminated players',()=>{
+  const s=game(4);
+  setup(s,[[num('red',0),num('red',1)],[num('blue',1)],[num('green',2)],[num('yellow',3)]],num('red',5));
+  s.dir=-1;
+  s.players[2].eliminated=true;
+  s.players[2].hand=[];
+  playCard(s,'p0',s.players[0].hand[0].id);
+  assert.deepEqual(s.events.findLast(e=>e.type==='rotate')?.motion,{kind:'rotate',transfers:[
+    {from:'p0',to:'p3'},{from:'p3',to:'p1'},{from:'p1',to:'p0'},
+  ]});
+  assert.equal(s.players[3].hand[0].color,'red');
 });
 test('7/0 do nothing special when the host turns the rule off', () => {
   const s = game(3, { sevenZero: false });

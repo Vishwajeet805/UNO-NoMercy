@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GameTable } from '../../src/components/GameTable';
 import { prismSeats } from '../../src/components/PrismArena';
-import { newGame, viewFor, autoMove, type Rng, type GameState } from '../../src/lib/engine/engine';
-import { DEFAULT_SETTINGS } from '../../src/lib/engine/types';
+import { newGame, viewFor, autoMove, playCard, drawAction, totalCards, type Rng, type GameState } from '../../src/lib/engine/engine';
+import { DEFAULT_SETTINGS, type Card } from '../../src/lib/engine/types';
 import type { RoomView } from '../../src/lib/api-types';
 
 function rngFor(seed:number):Rng {
@@ -65,10 +65,53 @@ function handScene(count:number):RoomView {
   return room(s,'HANDQA');
 }
 
+/** Actual rule-driven before/after snapshots used by the animation harness.
+ * Every card is allocated exactly once from a seeded 168-card deck. */
+function actionScene(mode:'swap'|'rotate'|'stack'|'penalty-draw', n:number,dir:1|-1=1,eliminate=false) {
+  const rng=rngFor(20261230+n+dir);
+  const s=newGame({players:Array.from({length:n},(_,i)=>({id:'p'+i,name:['Alex','Rahul','Priya','Riya','Kabir','Anaya'][i]})),
+    settings:{...DEFAULT_SETTINGS,mercyLimit:35},rng});
+  const pool=[...s.discard,...s.draw,...s.players.flatMap(p=>p.hand)];
+  const take=(pred:(c:Card)=>boolean)=>{
+    const idx=pool.findIndex(pred);assert.ok(idx>=0);return pool.splice(idx,1)[0];
+  };
+  const number=(value:number)=>take(c=>c.kind==='number'&&c.color==='red'&&c.value===value);
+  const first=mode==='swap'?number(7):mode==='rotate'?number(0):take(c=>c.kind==='draw2'&&c.color==='red');
+  const second=mode==='stack'||mode==='penalty-draw'?take(c=>c.kind==='draw4'&&c.color==='blue'):undefined;
+  s.discard=[number(5)];s.color='red';s.cur=0;s.dir=dir;s.turn=1;
+  s.players.forEach((p,i)=>{p.hand=i===0?[first,...pool.splice(0,6)]:i===1&&second?[second,...pool.splice(0,6)]:pool.splice(0,7);});
+  if(eliminate){const p=s.players[2];p.eliminated=true;s.setAside.push(...p.hand);p.hand=[];}
+  s.draw=pool;
+  assert.equal(totalCards(s),168);
+  const view=()=>structuredClone(room(s,'ACTION','p0'));
+  if(mode==='stack'||mode==='penalty-draw'){
+    playCard(s,'p0',first.id,{},rng);
+    if(mode==='penalty-draw')playCard(s,'p1',second!.id,{},rng);
+  }
+  const before=view();
+  if(mode==='swap')playCard(s,'p0',first.id,{target:'p'+(n-1)},rng);
+  else if(mode==='rotate')playCard(s,'p0',first.id,{},rng);
+  else if(mode==='stack')playCard(s,'p1',second!.id,{},rng);
+  else drawAction(s,s.players[s.cur].id,rng);
+  assert.equal(totalCards(s),168);
+  const after=view();
+  const motion=after.game!.events.findLast(e=>!!e.motion)?.motion;
+  assert.equal(motion?.kind,mode);
+  return {before,after};
+}
+const actionFixtures=()=>({
+  'swap-duel':actionScene('swap',2),
+  'swap-table':actionScene('swap',6),
+  'rotate-clockwise':actionScene('rotate',6),
+  'rotate-counterclockwise':actionScene('rotate',6,-1,true),
+  'stack':actionScene('stack',4),
+  'penalty-draw':actionScene('penalty-draw',4),
+});
 export function renderFixture(view:RoomView) {
   return renderToStaticMarkup(<GameTable view={view} act={async()=>true} notify={()=>{}} pendingAction={null}/>);
 }
-if(process.argv.includes('--hands-json'))process.stdout.write(JSON.stringify(Object.fromEntries([1,7,10,17,18,19,24,34,36,37,39].map(count=>[count,handScene(count)]))));
+if(process.argv.includes('--actions-json'))process.stdout.write(JSON.stringify(actionFixtures()));
+else if(process.argv.includes('--hands-json'))process.stdout.write(JSON.stringify(Object.fromEntries([1,7,10,17,18,19,24,34,36,37,39].map(count=>[count,handScene(count)]))));
 else if(process.argv.includes('--json'))process.stdout.write(JSON.stringify(fixtures));
 else if(process.argv.includes('--markup'))process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(fixtures).map(([name,view])=>[name,renderFixture(view)]))));
 else {
