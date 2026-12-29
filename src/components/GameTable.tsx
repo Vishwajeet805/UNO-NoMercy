@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { prismMotion } from '@/lib/prism-motion';
+import { planHand } from '@/lib/hand-layout';
 import { arenaCursor, readArenaEvents } from '@/lib/arena-events';
 import { UnoCard, COLOR_HEX } from './UnoCard';
 import { ArenaIcon } from './ArenaScenery';
@@ -68,7 +69,8 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const freshTimer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>()=>{clearTimeout(flashTimer.current);clearTimeout(toastTimer.current);clearTimeout(shakeTimer.current);clearTimeout(freshTimer.current);},[]);
 
-  // A long hand remains a normal native scrolling region, not a compressed pile.
+  // Every row shares the same native horizontal scroll, with a readable
+  // exposed edge even when all 18 cards cannot fit on a narrow screen.
   useEffect(()=>{
     const el=handScroll.current;
     if(!el)return;
@@ -207,6 +209,31 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
   const myIdx = g.players.findIndex((p) => p.id === me.id);
   const opponents = myIdx >= 0 ? [...g.players.slice(myIdx + 1), ...g.players.slice(0, myIdx)] : g.players;
   const hand = useMemo(() => sortHand(me.hand), [handKey]);
+  const handPlan = useMemo(() => planHand(hand.length), [hand.length]);
+  const previousHandLayout = useRef<{width:number;height:number;positions:Map<string,{x:number;y:number}>}|null>(null);
+  // Keep DOM keys across layer boundaries (18/19 and 36/37). Animate only
+  // surviving slots that actually moved; the existing deal effect handles new cards.
+  useLayoutEffect(()=>{
+    const scroll=handScroll.current, track=scroll?.firstElementChild as HTMLElement|undefined;
+    if(!scroll||!track)return;
+    const slots=Array.from(track.querySelectorAll<HTMLElement>('.prism-hand-slot'));
+    const positions=new Map(slots.map(slot=>[slot.dataset.cardId!,{
+      x:slot.offsetLeft,y:slot.offsetTop+slot.offsetHeight-track.clientHeight,
+    }]));
+    const previous=previousHandLayout.current;
+    previousHandLayout.current={width:scroll.clientWidth,height:window.innerHeight,positions};
+    if(!previous||previous.width!==scroll.clientWidth||previous.height!==window.innerHeight)return;
+    const moves=slots.flatMap(slot=>{
+      const old=previous.positions.get(slot.dataset.cardId!),next=positions.get(slot.dataset.cardId!)!;
+      if(!old)return [];
+      const x=old.x-next.x,y=old.y-next.y;
+      return Math.abs(x)+Math.abs(y)>1?[{slot,x,y}]:[];
+    });
+    if(!moves.length)return;
+    return prismMotion(track,()=>{
+      for(const {slot,x,y} of moves)gsap.fromTo(slot,{x,y},{x:0,y:0,duration:.24,ease:'power2.out',clearProps:'transform'});
+    });
+  },[handKey]);
   useLayoutEffect(()=>{
     const root=arenaRef.current, overlay=root?.querySelector('.game-start-intro'), title=root?.querySelector('.game-start-title');
     if(!root||!overlay||!title||!showGameIntro)return;
@@ -378,14 +405,18 @@ function ArenaRound({ view, act, notify, pendingAction }: GameTableProps) {
             {me.hand.length>=g.settings.mercyLimit-5&&!me.eliminated&&<span className="arena-mercy"><ArenaIcon name="warning" size={14}/>{g.settings.mercyLimit-me.hand.length} from knockout</span>}</div>
           </div>
           <div className="arena-hand-scroll" ref={handScroll}>
-            <div className="arena-hand-cards" data-fan={hand.length<=10?'true':'false'}>
+            <div className="arena-hand-cards" data-fan="true" data-layers={handPlan.layers}
+                 style={{'--fan-largest-gaps':handPlan.largestGaps,'--fan-extra-layers':handPlan.layers-1} as CSSProperties}>
               {hand.map((c,i)=>{
                 const can=me.playable.includes(c.id);
-                const position=i-(hand.length-1)/2;
-                const angle=hand.length<=10?Math.max(-17,Math.min(17,position*4.4)):0;
-                return <UnoCard key={c.id} card={c} size="hand" playable={can&&!actionBusy&&!over} dim={myTurn&&!can&&!over} onClick={()=>onCard(c)}
-                  className={`${fresh.has(c.id)?'animate-dealIn':''} ${pendingCardId===c.id?'pending-play':''}`}
-                  style={{'--fan-angle':`${angle}deg`,'--fan-sink':`${Math.abs(angle)*.65}px`,zIndex:i} as CSSProperties}/>;
+                const slot=handPlan.slots[i];
+                return <div key={c.id} className="prism-hand-slot" data-card-id={c.id} data-layer={slot.layer}
+                  style={{'--fan-layer':slot.layer,'--fan-index':slot.indexInLayer,'--fan-gaps':slot.gaps,
+                    '--fan-divisor':Math.max(1,slot.gaps),'--fan-angle':`${slot.angle}deg`,
+                    '--fan-sink':`${slot.sink}px`,'--fan-z':slot.z} as CSSProperties}>
+                  <UnoCard card={c} size="hand" playable={can&&!actionBusy&&!over} dim={myTurn&&!can&&!over} onClick={()=>onCard(c)}
+                    className={`${fresh.has(c.id)?'animate-dealIn':''} ${pendingCardId===c.id?'pending-play':''}`}/>
+                </div>;
               })}
               {hand.length===0&&<div className="arena-hand-empty">No cards</div>}
             </div>

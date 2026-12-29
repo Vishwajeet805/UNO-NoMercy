@@ -48,10 +48,28 @@ export const fixtures={
   spectating:scene(6,'SPEC66','spectating'),
   result:scene(6,'RESULT','over'),
 };
+/** Exact boundary counts using one seeded deck; no fake production views.
+ * Deal the chosen number of real cards to the current player, maintaining
+ * the 168-card invariant. The same ordered prefix survives hand updates. */
+function handScene(count:number):RoomView {
+  const rng=rngFor(20261229);
+  const s=newGame({players:Array.from({length:6},(_,i)=>({id:'p'+i,name:['Alex','Rahul','Priya','Riya','Kabir','Anaya'][i]})),
+    settings:{...DEFAULT_SETTINGS,mercyLimit:40,sevenZero:false},rng});
+  const pool=[...s.draw,...s.players.flatMap(p=>p.hand)];
+  const target=s.players[s.cur];
+  target.hand=pool.splice(0,count);
+  for(const p of s.players)if(p!==target)p.hand=pool.splice(0,7);
+  s.draw=pool;
+  s.turn=1;
+  assert.equal(s.draw.length+s.discard.length+s.players.reduce((n,p)=>n+p.hand.length,0),168);
+  return room(s,'HANDQA');
+}
+
 export function renderFixture(view:RoomView) {
   return renderToStaticMarkup(<GameTable view={view} act={async()=>true} notify={()=>{}} pendingAction={null}/>);
 }
-if(process.argv.includes('--json'))process.stdout.write(JSON.stringify(fixtures));
+if(process.argv.includes('--hands-json'))process.stdout.write(JSON.stringify(Object.fromEntries([1,7,10,17,18,19,24,34,36,37,39].map(count=>[count,handScene(count)]))));
+else if(process.argv.includes('--json'))process.stdout.write(JSON.stringify(fixtures));
 else if(process.argv.includes('--markup'))process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(fixtures).map(([name,view])=>[name,renderFixture(view)]))));
 else {
   for(let n=1;n<=5;n++)assert.equal(new Set(prismSeats(n)).size,n);
@@ -76,7 +94,7 @@ else {
     assert.match(html,/aria-live="polite"/);
     if(name==='waiting')assert.match(html,/data-turn="other"/);
     if(name==='spectating')assert.match(html,/Spectating/);
-    if(name==='dense')assert.match(html,/data-fan="false"/);
+    if(name==='dense'){assert.match(html,/data-fan="true"/);assert.match(html,/data-layers="2"/);}
     console.log(`PASS ${name}: ${view.players.length} players, ${view.game!.me.hand.length} visible cards, penalty ${view.game!.pending}`);
   }
 }
