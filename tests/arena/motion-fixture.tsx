@@ -5,11 +5,11 @@ import type { RoomView } from '../../src/lib/api-types';
 declare global {
   interface Window {
     arenaFixture: RoomView;
-    arenaUpdate: (view: RoomView) => void;
+    arenaUpdate: (view: RoomView, pendingAction?: string | null) => void;
     arenaActions: Record<string, unknown>[];
   }
 }
 const root = createRoot(document.getElementById('root')!);
 window.arenaActions = [];
-window.arenaUpdate = (view) => root.render(<GameTable view={view} act={async(action)=>{window.arenaActions.push(action);return true;}} notify={()=>{}} pendingAction={null}/>);
+window.arenaUpdate = (view, pendingAction=null) => root.render(<GameTable view={view} act={async(action)=>{window.arenaActions.push(action);return true;}} notify={()=>{}} pendingAction={pendingAction}/>);
 window.arenaUpdate(window.arenaFixture);

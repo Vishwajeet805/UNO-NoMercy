@@ -107,10 +107,57 @@ const actionFixtures=()=>({
   'stack':actionScene('stack',4),
   'penalty-draw':actionScene('penalty-draw',4),
 });
+/** Actual last move snapshots; choose the viewer only after the server has
+ * computed its winner. Score targets and knockouts are not fabricated. */
+function finaleScene(mode:'host-win'|'guest-win'|'host-loss'|'knockout'|'match-win'|'next-round') {
+  for(let seed=1;seed<=80;seed++){
+    const rng=rngFor(seed*337+19);
+    const target=mode==='match-win'||mode==='next-round'?1000:0;
+    const players=Array.from({length:6},(_,i)=>({id:'p'+i,name:['Alex','Rahul','Priya','Riya','Kabir','Anaya'][i]}));
+    const s=newGame({players,settings:{...DEFAULT_SETTINGS,mercyLimit:mode==='knockout'?16:35,scoreTarget:target},rng,
+      scores:mode==='match-win'?Object.fromEntries(players.map(p=>[p.id,999])):undefined});
+    for(let i=0;i<1500&&(s.phase==='play'||s.phase==='roulette');i++){
+      const previous=structuredClone(s);
+      autoMove(s,s.players[s.cur].id,rng);
+      if(!s.winner)continue;
+      const winner=s.players.find(p=>p.id===s.winner)!;
+      const host=s.players[0];
+      const eliminated=s.players.find(p=>p.id!==host.id&&p.eliminated);
+      const viewer=mode==='host-win'||mode==='match-win'||mode==='next-round'?(winner.id===host.id?host:undefined)
+        :mode==='guest-win'?(winner.id!==host.id?winner:undefined)
+        :mode==='host-loss'?(winner.id!==host.id?host:undefined):eliminated;
+      const finalPhase=viewFor(s,winner.id).phase;
+      if(!viewer||mode==='next-round'&&finalPhase!=='over'||mode==='match-win'&&finalPhase!=='matchOver')break;
+      assert.equal(totalCards(s),168);
+      return {before:room(previous,'FINALE',viewer.id),after:room(s,'FINALE',viewer.id)};
+    }
+  }
+  throw new Error('Unable to construct finale '+mode);
+}
+function turnScene(mine:boolean) {
+  const rng=rngFor(2311);
+  const s=newGame({players:['Alex','Rahul','Priya','Riya'].map((name,i)=>({id:'p'+i,name})),settings:DEFAULT_SETTINGS,rng});
+  for(let i=0;i<80;i++){
+    const previous=structuredClone(s);
+    autoMove(s,s.players[s.cur].id,rng);
+    if(s.phase==='play'&&previous.cur!==s.cur&&previous.players[previous.cur].id!==s.players[s.cur].id){
+      const player=mine?s.players[s.cur].id:previous.players[previous.cur].id;
+      return {before:room(previous,'TURNQA',player),after:room(s,'TURNQA',player)};
+    }
+  }
+  throw new Error('No turn transition');
+}
+const finaleFixtures=()=>({
+  'host-win':finaleScene('host-win'),'guest-win':finaleScene('guest-win'),
+  'host-loss':finaleScene('host-loss'),'knockout':finaleScene('knockout'),
+  'match-win':finaleScene('match-win'),'next-round':finaleScene('next-round'),
+  'turn-mine':turnScene(true),'turn-other':turnScene(false),
+});
 export function renderFixture(view:RoomView) {
   return renderToStaticMarkup(<GameTable view={view} act={async()=>true} notify={()=>{}} pendingAction={null}/>);
 }
-if(process.argv.includes('--actions-json'))process.stdout.write(JSON.stringify(actionFixtures()));
+if(process.argv.includes('--finales-json'))process.stdout.write(JSON.stringify(finaleFixtures()));
+else if(process.argv.includes('--actions-json'))process.stdout.write(JSON.stringify(actionFixtures()));
 else if(process.argv.includes('--hands-json'))process.stdout.write(JSON.stringify(Object.fromEntries([1,7,10,17,18,19,24,34,36,37,39].map(count=>[count,handScene(count)]))));
 else if(process.argv.includes('--json'))process.stdout.write(JSON.stringify(fixtures));
 else if(process.argv.includes('--markup'))process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(fixtures).map(([name,view])=>[name,renderFixture(view)]))));

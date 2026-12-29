@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as work:
             return context,page
         cases=[(w,h,name) for w,h in VIEWS for name in ('table','dense')]
         cases.extend((1440,900,name) for name in fixtures if name not in ('table','dense'))
-        if any(os.environ.get(flag)=='1' for flag in ('MOTION_ONLY','HAND_ONLY','ACTIONS_ONLY')): cases=[]
+        if any(os.environ.get(flag)=='1' for flag in ('MOTION_ONLY','HAND_ONLY','ACTIONS_ONLY','FINALE_ONLY')): cases=[]
         for w,h,name in cases:
             view=fixtures[name]
             ctx,page=open_scene(view,w,h)
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as work:
             ctx.close()
             print('PASS',w,h,name,flush=True)
         # Exact hand-count geometry, pointer access and dynamic row transitions.
-        if os.environ.get('MOTION_ONLY') != '1' and os.environ.get('ACTIONS_ONLY') != '1':
+        if all(os.environ.get(x)!='1' for x in ('MOTION_ONLY','ACTIONS_ONLY','FINALE_ONLY')):
             hands=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--hands-json'],cwd=ROOT,text=True))
             hand_cases=[(w,h,n) for w,h in VIEWS for n in (18,19,34)]
             hand_cases.extend((1440,900,n) for n in (1,7,10,17,24,36,37,39))
@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as work:
         # Special actions use genuine engine-generated state transitions, not
         # synthesized card identities. Observe intermediate DOM mutations so the
         # assertion still works on slow machines after a short timeline ends.
-        if os.environ.get('MOTION_ONLY') != '1' and os.environ.get('HAND_ONLY') != '1':
+        if all(os.environ.get(x)!='1' for x in ('MOTION_ONLY','HAND_ONLY','FINALE_ONLY')):
             actions=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--actions-json'],cwd=ROOT,text=True))
             def observe_actions(page):
                 page.evaluate("""() => {
@@ -243,6 +243,122 @@ with tempfile.TemporaryDirectory() as work:
                 expect(page.locator('.prism-action-motion')).to_have_count(0)
                 ctx.close()
             print(f'PASS {action_cases} real action transitions + 6 reduced-motion, legacy, gap and initial-snapshot checks',flush=True)
+        # Finale: every viewport, authoritative scores, host/guest actions,
+        # focus containment, leave confirmation and no stale animation replay.
+        if all(os.environ.get(x)!='1' for x in ('MOTION_ONLY','HAND_ONLY','ACTIONS_ONLY')):
+            finales=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--finales-json'],cwd=ROOT,text=True))
+            def observe_finale(page):
+                page.evaluate("""() => {
+                  const stats=window.finaleStats={emblem:0,turn:0};
+                  new MutationObserver(records=>{
+                    for(const m of records){
+                      if(!(m.target instanceof HTMLElement)||!m.target.style.transform)continue;
+                      if(m.target.matches('.prism-finale-emblem'))stats.emblem++;
+                      if(m.target.matches('.prism-turn-dot'))stats.turn++;
+                    }
+                  }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style']});
+                }""")
+            for w,h in VIEWS:
+                pair=finales['match-win']
+                ctx,page=open_scene(pair['before'],w,h,'no-preference')
+                observe_finale(page)
+                page.evaluate('(v)=>window.arenaUpdate(v)',pair['after'])
+                dialog=page.get_by_role('dialog',name='Match victory!')
+                expect(dialog).to_be_visible()
+                g=pair['after']['game']
+                expect(dialog.locator('.prism-finale-points strong')).to_have_text('+'+str(g['roundPoints']))
+                expect(dialog.locator('.prism-finale-row')).to_have_count(len(g['players']))
+                expect(dialog.get_by_role('meter')).to_have_attribute('aria-valuenow',str(g['settings']['scoreTarget']))
+                page.wait_for_function('window.finaleStats.emblem>0')
+                page.wait_for_timeout(1000)
+                assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(w,h,'dialog overflow')
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(w,h,'page overflow')
+                expect(dialog.get_by_role('button',name='Play again')).to_be_enabled()
+                page.screenshot(path=str(OUT/f'{w}x{h}-match-finale.png'),full_page=True,animations='disabled')
+                # An identical snapshot cannot trigger a second victory animation.
+                count=page.evaluate('window.finaleStats.emblem')
+                page.evaluate('(v)=>window.arenaUpdate(v)',pair['after'])
+                page.wait_for_timeout(150)
+                assert page.evaluate('window.finaleStats.emblem')==count
+                # Every Tab stays inside the native modal, even on compact screens.
+                for _ in range(6):
+                    page.keyboard.press('Tab')
+                    assert page.evaluate('document.activeElement.closest("dialog[open]")!==null')
+                dialog.get_by_role('button',name='Leave room').click()
+                leave=page.get_by_role('dialog',name='Leave the game?')
+                expect(leave).to_be_visible()
+                leave.get_by_role('button',name='Cancel').click()
+                expect(dialog).to_be_visible()
+                dialog.get_by_role('button',name='Play again').click()
+                page.wait_for_function('window.arenaActions.some(a=>a.type==="rematch")')
+                page.evaluate('(v)=>window.arenaUpdate(v,"rematch")',pair['after'])
+                expect(dialog.get_by_role('button',name='Starting…')).to_be_disabled()
+                ctx.close()
+                print('PASS finale responsive + modal + host',w,h,flush=True)
+            for name in ('host-win','guest-win','host-loss','knockout','next-round'):
+                after=finales[name]['after']
+                ctx,page=open_scene(after,390,844,'reduce')
+                root=page.locator('.prism-finale')
+                expect(root).to_be_visible()
+                expect(root.locator('.prism-finale-row[data-winner=true]')).to_have_count(1)
+                expect(root.locator('.prism-finale-row')).to_have_count(len(after['game']['players']))
+                assert root.locator('.prism-finale-spark').count()==0
+                if name in ('guest-win','knockout'):
+                    expect(root.get_by_role('status')).to_contain_text('Waiting for the host')
+                    expect(root.get_by_role('button',name='Play again')).to_have_count(0)
+                if name=='knockout':
+                    expect(root).to_have_attribute('data-outcome','knocked-out')
+                if name=='next-round':
+                    expect(root.get_by_role('button',name='Next round (2)')).to_be_enabled()
+                    expect(root.get_by_role('meter')).to_be_visible()
+                if after['me']['isHost']:
+                    root.get_by_role('button',name='Back to lobby').click()
+                    page.wait_for_function('window.arenaActions.some(a=>a.type==="backToLobby")')
+                ctx.close()
+                print('PASS finale role + scoring',name,flush=True)
+            for mode in ('normal','reduce','initial','gap'):
+                pair=copy.deepcopy(finales['host-win'])
+                if mode=='gap':
+                    last=pair['after']['game']['events'][-1]
+                    last['n']+=100
+                    pair['after']['game']['events']=[last]
+                ctx,page=open_scene(pair['after'] if mode=='initial' else pair['before'],390,844,'reduce' if mode=='reduce' else 'no-preference')
+                observe_finale(page)
+                if mode!='initial':page.evaluate('(v)=>window.arenaUpdate(v)',pair['after'])
+                expect(page.locator('.prism-finale')).to_be_visible()
+                if mode=='normal':page.wait_for_function('window.finaleStats.emblem>0')
+                else:
+                    page.wait_for_timeout(250)
+                    assert page.evaluate('window.finaleStats.emblem')==0,mode
+                ctx.close()
+            for mode in ('normal','reduce','gap'):
+                pair=copy.deepcopy(finales['turn-mine'])
+                if mode=='gap':
+                    last=pair['after']['game']['events'][-1]
+                    last['n']+=100
+                    pair['after']['game']['events']=[last]
+                ctx,page=open_scene(pair['before'],390,844,'reduce' if mode=='reduce' else 'no-preference')
+                observe_finale(page)
+                page.evaluate('(v)=>window.arenaUpdate(v)',pair['after'])
+                expect(page.locator('.game-arena-prism')).to_have_attribute('data-turn','mine')
+                if mode=='normal':page.wait_for_function('window.finaleStats.turn>0')
+                else:
+                    page.wait_for_timeout(250)
+                    assert page.evaluate('window.finaleStats.turn')==0,mode
+                ctx.close()
+            # Round completion while a leave confirmation is already open.
+            pair=finales['host-win']
+            ctx,page=open_scene(pair['before'],390,844,'reduce')
+            page.get_by_role('button',name='Menu',exact=True).click()
+            page.get_by_role('button',name='Leave game').click()
+            expect(page.get_by_role('dialog',name='Leave the game?')).to_be_visible()
+            page.evaluate('(v)=>window.arenaUpdate(v)',pair['after'])
+            leave=page.get_by_role('dialog',name='Leave the game?')
+            expect(leave.get_by_text('You’ll leave this room and return to the home screen.')).to_be_visible()
+            leave.get_by_role('button',name='Cancel').click()
+            expect(page.get_by_role('dialog',name='You win!')).to_be_visible()
+            ctx.close()
+            print('PASS 21 finale/turn cases incl. reduced motion, gap, initial and duplicate',flush=True)
         # Confirm real GSAP transform travel and no animation during reduced motion.
         target=copy.deepcopy(fixtures['duel'])
         assert any(e['type']=='play' for e in target['game']['events'])

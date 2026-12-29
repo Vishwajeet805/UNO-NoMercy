@@ -16,6 +16,15 @@ export function ArenaDialog({title, children, onClose, wide=false}: {title:strin
     <dialog ref={ref} aria-labelledby={titleId}
       className={`arena-dialog ${wide?'arena-dialog-wide':''}`}
       onCancel={e=>{ e.preventDefault(); onClose?.(); }}
+      onKeyDown={e=>{
+        if(e.key!=='Tab')return;
+        const focusable=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]'))
+          .filter(el=>el.tabIndex>=0&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden');
+        if(!focusable.length){e.preventDefault();return;}
+        const first=focusable[0],last=focusable[focusable.length-1],active=document.activeElement;
+        if(e.shiftKey&&(active===first||!focusable.includes(active as HTMLElement))){e.preventDefault();last.focus();}
+        else if(!e.shiftKey&&(active===last||!focusable.includes(active as HTMLElement))){e.preventDefault();first.focus();}
+      }}
       onClick={e=>{ if(e.target===e.currentTarget&&onClose){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();} }}>
       <header className="arena-dialog-head">
         <h2 id={titleId}>{title}</h2>
