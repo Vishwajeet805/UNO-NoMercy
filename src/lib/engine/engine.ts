@@ -6,6 +6,7 @@ import {
   Card,
   Color,
   GameEvent,
+  HandTransfer,
   GameView,
   Kind,
   Phase,
@@ -326,10 +327,10 @@ export function playCard(s: GameState, playerId: string, cardId: number, opts: P
         p.hand = target.hand;
         target.hand = tmp;
         p.unoCalled = target.unoCalled = false;
-        log(s, 'swap', `${p.name} swapped hands with ${target.name}!`, { player: p.id });
+        log(s, 'swap', `${p.name} swapped hands with ${target.name}!`, { player: p.id, motion: { kind: 'swap', transfers: [{from:p.id,to:target.id},{from:target.id,to:p.id}] } });
       } else if (s.settings.sevenZero && card.value === 0) {
-        rotateHands(s);
-        log(s, 'rotate', 'Everyone passed their hand along!');
+        const transfers = rotateHands(s);
+        log(s, 'rotate', 'Everyone passed their hand along!', { motion: { kind: 'rotate', transfers } });
       }
       if (!checkMercy(s) && s.phase === 'play') advance(s, 1);
       break;
@@ -382,7 +383,7 @@ export function playCard(s: GameState, playerId: string, cardId: number, opts: P
       s.pendingMin = v;
       // Two players + Wild Reverse Draw 4: the reversal makes it YOUR turn facing the penalty.
       advance(s, card.kind === 'wildRev4' && live === 2 ? 0 : 1);
-      log(s, 'penalty', `Penalty is now +${s.pending}.`);
+      log(s, 'penalty', `Penalty is now +${s.pending}.`, { motion: { kind: 'stack', added: v, total: s.pending } });
       break;
     }
     case 'roulette':
@@ -398,7 +399,7 @@ export function playCard(s: GameState, playerId: string, cardId: number, opts: P
   }
 }
 
-function rotateHands(s: GameState) {
+function rotateHands(s: GameState): HandTransfer[] {
   const act = s.players.filter((p) => !p.eliminated);
   const order: PlayerG[] = [];
   let i = s.cur;
@@ -412,13 +413,14 @@ function rotateHands(s: GameState) {
     p.hand = hands[(k - 1 + order.length) % order.length];
     p.unoCalled = false;
   });
+  return order.map((p,k)=>({from:p.id,to:order[(k+1)%order.length].id}));
 }
 
 function takePenalty(s: GameState, victim: PlayerG, n: number, rng: Rng) {
   const got = giveCards(s, victim, n, rng);
   s.pending = 0;
   s.pendingMin = 0;
-  log(s, 'draw', `${victim.name} drew ${got.length} cards and loses their turn.`, { player: victim.id });
+  log(s, 'draw', `${victim.name} drew ${got.length} cards and loses their turn.`, { player: victim.id, motion: { kind: 'penalty-draw', count: got.length, player: victim.id } });
   if (!checkMercy(s) && s.phase === 'play') advance(s, 1);
 }
 

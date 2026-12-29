@@ -98,12 +98,21 @@ export function cardLabel(c: Card): string {
 
 export type Phase = 'play' | 'roulette' | 'over' | 'matchOver';
 
+/** Public visual metadata. Transfers contain seat IDs only, never card IDs
+ * or private hand contents. Older stored events can omit this field. */
+export type HandTransfer = { from: string; to: string };
+export type GameMotion =
+  | { kind: 'swap' | 'rotate'; transfers: HandTransfer[] }
+  | { kind: 'stack'; added: number; total: number }
+  | { kind: 'penalty-draw'; count: number; player: string };
+
 export interface GameEvent {
   n: number;
   type: string;
   text: string;
   player?: string;
   card?: Card;
+  motion?: GameMotion;
 }
 
 export interface PublicPlayer {

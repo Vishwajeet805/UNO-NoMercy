@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as work:
             return context,page
         cases=[(w,h,name) for w,h in VIEWS for name in ('table','dense')]
         cases.extend((1440,900,name) for name in fixtures if name not in ('table','dense'))
-        if os.environ.get('MOTION_ONLY') == '1' or os.environ.get('HAND_ONLY') == '1': cases=[]
+        if any(os.environ.get(flag)=='1' for flag in ('MOTION_ONLY','HAND_ONLY','ACTIONS_ONLY')): cases=[]
         for w,h,name in cases:
             view=fixtures[name]
             ctx,page=open_scene(view,w,h)
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as work:
             ctx.close()
             print('PASS',w,h,name,flush=True)
         # Exact hand-count geometry, pointer access and dynamic row transitions.
-        if os.environ.get('MOTION_ONLY') != '1':
+        if os.environ.get('MOTION_ONLY') != '1' and os.environ.get('ACTIONS_ONLY') != '1':
             hands=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--hands-json'],cwd=ROOT,text=True))
             hand_cases=[(w,h,n) for w,h in VIEWS for n in (18,19,34)]
             hand_cases.extend((1440,900,n) for n in (1,7,10,17,24,36,37,39))
@@ -145,6 +145,104 @@ with tempfile.TemporaryDirectory() as work:
                 page.wait_for_function('(id)=>window.arenaActions.some(a=>a.type==="play"&&a.cardId===id)',arg=card_id)
             ctx.close()
             print(f'PASS {len(hand_cases)} exact hand layouts, GSAP reflow, reduced motion, keyboard and pointer actions',flush=True)
+        # Special actions use genuine engine-generated state transitions, not
+        # synthesized card identities. Observe intermediate DOM mutations so the
+        # assertion still works on slow machines after a short timeline ends.
+        if os.environ.get('MOTION_ONLY') != '1' and os.environ.get('HAND_ONLY') != '1':
+            actions=json.loads(subprocess.check_output(['node','--import','tsx','tests/arena/visual-fixture.tsx','--actions-json'],cwd=ROOT,text=True))
+            def observe_actions(page):
+                page.evaluate("""() => {
+                    const stats=window.actionStats={starts:0,kinds:[],bundles:0,faces:0,changed:0,clickThrough:true,stackOverlap:false};
+                    const overlays=new WeakSet(),transforms=new WeakMap();
+                    const inspect = el => {
+                        if(!(el instanceof HTMLElement))return;
+                        const overlay=el.closest('.prism-action-motion');
+                        if(!overlay)return;
+                        if(!overlays.has(overlay)){
+                            overlays.add(overlay);stats.starts++;stats.kinds.push(overlay.dataset.motionKind);
+                            stats.bundles=Math.max(stats.bundles,overlay.querySelectorAll('.prism-action-bundle').length);
+                            stats.faces+=overlay.querySelectorAll('.ucard:not(.back)').length;
+                            if(overlay.isConnected)stats.clickThrough&&=getComputedStyle(overlay).pointerEvents==='none'&&overlay.getAttribute('aria-hidden')==='true';
+                        }
+                        if(el.matches('.prism-action-bundle,.prism-stack-delta,.prism-stack-ring')){
+                            const old=transforms.get(el),now=el.style.transform;
+                            if(old!==undefined&&old!==now&&now.includes('translate'))stats.changed++;
+                            transforms.set(el,now);
+                            if(el.matches('.prism-stack-delta')&&el.isConnected&&Number(getComputedStyle(el).opacity)>.25){
+                                const badge=document.querySelector('.arena-penalty');
+                                if(badge){
+                                    const a=el.getBoundingClientRect(),b=badge.getBoundingClientRect();
+                                    if(a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom)stats.stackOverlap=true;
+                                }
+                            }
+                        }
+                    };
+                    new MutationObserver(records=>{
+                        for(const m of records){
+                            if(m.type==='attributes')inspect(m.target);
+                            for(const node of m.addedNodes){
+                                inspect(node);
+                                if(node instanceof HTMLElement)node.querySelectorAll('.prism-action-motion,.prism-action-bundle,.prism-stack-delta,.prism-stack-ring').forEach(inspect);
+                            }
+                        }
+                    }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+                }""")
+            action_cases=0
+            for name,pair in actions.items():
+                after=pair['after']
+                motion=next(e['motion'] for e in reversed(after['game']['events']) if e.get('motion'))
+                kind=motion['kind']
+                expected=len(motion['transfers']) if 'transfers' in motion else min(5,motion['count']) if kind=='penalty-draw' else 0
+                for w,h in ((1440,900),(390,844),(844,390)):
+                    ctx,page=open_scene(pair['before'],w,h,'no-preference')
+                    observe_actions(page)
+                    page.evaluate('(v)=>window.arenaUpdate(v)',after)
+                    page.wait_for_function('window.actionStats.starts===1 && window.actionStats.changed>0')
+                    stats=page.evaluate('window.actionStats')
+                    assert stats['kinds']==[kind] and stats['bundles']==expected,(name,w,h,stats)
+                    assert stats['faces']==0 and stats['clickThrough'] and not stats['stackOverlap'],(name,w,h,stats)
+                    expect(page.locator('.arena-hand .ucard')).to_have_count(len(after['game']['me']['hand']))
+                    if kind=='stack':
+                        expect(page.locator('.arena-penalty')).to_have_attribute('aria-label',f"Penalty {motion['total']}")
+                    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                    # The overlay is temporary and may finish before a screenshot
+                    # on slow browsers; the observer records every actual frame.
+                    if page.locator('.prism-action-motion').count():
+                        page.screenshot(path=str(OUT/f'{w}x{h}-action-{name}.png'),full_page=True)
+                    expect(page.locator('.prism-action-motion')).to_have_count(0,timeout=2500)
+                    assert not page.evaluate('window.actionStats.stackOverlap'),(name,w,h,'increment overlapped authoritative total')
+                    page.evaluate('(v)=>window.arenaUpdate(v)',after)
+                    page.wait_for_timeout(100)
+                    assert page.evaluate('window.actionStats.starts')==1
+                    ctx.close()
+                    action_cases+=1
+                    print('PASS action',name,w,h,flush=True)
+                ctx,page=open_scene(pair['before'],390,844,'reduce')
+                observe_actions(page)
+                page.evaluate('(v)=>window.arenaUpdate(v)',after)
+                page.wait_for_timeout(150)
+                assert page.evaluate('window.actionStats.starts')==0
+                expect(page.locator('.arena-hand .ucard')).to_have_count(len(after['game']['me']['hand']))
+                ctx.close()
+            # Legacy saves and truncated event histories skip the added effects.
+            pair=actions['swap-table']
+            for mode in ('legacy','gap','initial'):
+                after=copy.deepcopy(pair['after'])
+                before=pair['before']
+                if mode=='legacy':
+                    for e in after['game']['events']:e.pop('motion',None)
+                elif mode=='gap':
+                    last=after['game']['events'][-1]
+                    last['n']+=100
+                    after['game']['events']=[last]
+                ctx,page=open_scene(after if mode=='initial' else before,1440,900,'no-preference')
+                observe_actions(page)
+                if mode!='initial':page.evaluate('(v)=>window.arenaUpdate(v)',after)
+                page.wait_for_timeout(180)
+                assert page.evaluate('window.actionStats.starts')==0,mode
+                expect(page.locator('.prism-action-motion')).to_have_count(0)
+                ctx.close()
+            print(f'PASS {action_cases} real action transitions + 6 reduced-motion, legacy, gap and initial-snapshot checks',flush=True)
         # Confirm real GSAP transform travel and no animation during reduced motion.
         target=copy.deepcopy(fixtures['duel'])
         assert any(e['type']=='play' for e in target['game']['events'])

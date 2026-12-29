@@ -17,5 +17,12 @@ export function readArenaEvents(previous: ArenaCursor, game: GameView) {
   // The most recent confirmed movement is enough visual feedback. Never schedule
   // a backlog of animations or sounds after resuming a background tab.
   const gap = !reset && fresh.length > 0 && fresh[0].n > previous.last + 1;
-  return { next, reset, gap, fresh, movement: fresh.findLast(e => !!e.player && (e.type === 'draw' || (e.type === 'play' && !!e.card))) };
+  const movement = fresh.findLast(e => !!e.player && (e.type === 'draw' || (e.type === 'play' && !!e.card)));
+  // A late poll may contain multiple turns: acknowledge only the most recent
+  // action, never an exchange/stack that happened before a newer card move.
+  const candidate = fresh.findLast(e => !!e.motion);
+  const action = !gap && candidate && candidate.n >= (movement?.n ?? 0)
+    && (candidate.motion?.kind !== 'stack' || candidate.motion.total === game.pending)
+    ? candidate : undefined;
+  return { next, reset, gap, fresh, movement, action };
 }

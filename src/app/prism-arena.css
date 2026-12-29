@@ -301,6 +301,15 @@
 /* Server-driven card transit. One overlay per fresh update, never captures input. */
 .prism-card-flight { position:absolute; z-index:19; left:var(--flight-x); top:var(--flight-y); pointer-events:none; transform-origin:center; transform:translate(-50%,-50%); opacity:0; }
 
+/* Action choreography: private transfers and penalty streams are symbolic,
+   face-down bundles. Nothing in this overlay can capture pointer or focus. */
+.prism-action-motion { position:absolute; inset:0; z-index:19; pointer-events:none; overflow:hidden; }
+.prism-action-bundle { position:absolute; width:clamp(36px,5vw,70px); aspect-ratio:2/3; opacity:0; transform-origin:center; }
+.game-arena-prism .prism-action-bundle .ucard { --w:clamp(36px,5vw,70px); position:absolute; inset:0; border-width:2px; transform:translateX(calc(var(--bundle-offset)*11%)) rotate(calc(var(--bundle-offset)*9deg)); box-shadow:0 3px 0 #9485b7,0 6px 14px #080315d9; }
+.prism-stack-ring { position:absolute; width:calc(var(--prism-pile-w)*1.15); aspect-ratio:1.23; border:3px solid #ff7899; border-radius:34%; box-shadow:0 0 20px #ff527eaa,inset 0 0 18px #ff527e88; opacity:0; }
+.prism-stack-delta { position:absolute; color:#fff1f5; font-size:clamp(22px,3.4vw,44px); font-weight:950; font-style:italic; line-height:1; text-shadow:0 2px 0 #981837,0 0 14px #ff4a80,0 4px 9px #080315; opacity:0; }
+@media (prefers-reduced-motion:reduce) { .prism-action-motion { display:none; } }
+
 /* Round start, dialogs and event log keep the same new visual language. */
 .game-arena-prism .game-start-intro.is-visible { animation:none; opacity:1; }
 .game-arena-prism .game-start-intro.is-visible .game-start-title { animation:none; }
